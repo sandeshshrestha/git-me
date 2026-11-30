@@ -6,7 +6,7 @@ mod icons;
 mod palette;
 mod sidebar;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +31,7 @@ enum Selection {
 
 enum Action {
     Git(Vec<String>),
+    Patch(Vec<String>, String),
     Confirm(String, Vec<String>),
     Dialog(Dialog),
     Select(Selection),
@@ -59,11 +60,27 @@ enum Action {
 }
 
 enum Dialog {
-    Confirm { text: String, args: Vec<String> },
-    Branch { at: String, name: String, checkout: bool },
-    Tag { at: String, name: String },
-    Stash { message: String },
-    Clone { url: String, parent: String },
+    Confirm {
+        text: String,
+        args: Vec<String>,
+        input: Option<String>,
+    },
+    Branch {
+        at: String,
+        name: String,
+        checkout: bool,
+    },
+    Tag {
+        at: String,
+        name: String,
+    },
+    Stash {
+        message: String,
+    },
+    Clone {
+        url: String,
+        parent: String,
+    },
 }
 
 struct Repo {
@@ -81,6 +98,9 @@ struct Repo {
     message: String,
     amend: bool,
     committing: bool,
+    picked: BTreeSet<usize>,
+    anchor: Option<usize>,
+    reload_diff: bool,
     hidden: Hidden,
     scroll_to: Option<usize>,
     scroll_y: f32,
@@ -252,6 +272,9 @@ impl GitMe {
             message: String::new(),
             amend: false,
             committing: false,
+            picked: BTreeSet::new(),
+            anchor: None,
+            reload_diff: false,
             scroll_to: None,
             scroll_y: 0.0,
             view_h: 0.0,
@@ -276,7 +299,7 @@ impl GitMe {
             .spawn(move || Msg::Snapshot(generation, git::load(&path, &git_dir, limit, &hidden)));
     }
 
-    fn git(&mut self, args: Vec<String>) {
+    fn git(&mut self, args: Vec<String>, input: Option<String>) {
         let Some(repo) = &self.repo else { return };
         if self.busy.is_some() {
             return;
@@ -284,7 +307,13 @@ impl GitMe {
         let label = format!("git {}", args.join(" "));
         self.busy = Some(label.lines().next().unwrap_or_default().chars().take(80).collect());
         let path = repo.path.clone();
-        self.worker.spawn(move || Msg::Done(git::run(&path, &args).map(|_| ())));
+        self.worker.spawn(move || {
+            let result = match input {
+                Some(input) => git::run_with_input(&path, &args, &input),
+                None => git::run(&path, &args),
+            };
+            Msg::Done(result.map(|_| ()))
+        });
     }
 
     fn select(&mut self, selection: Selection) {
@@ -308,6 +337,7 @@ impl GitMe {
     }
 
     fn receive(&mut self, ctx: &egui::Context) {
+        let mut reload = None;
         while let Some(msg) = self.worker.try_recv() {
             match msg {
                 Msg::Snapshot(generation, result) => {
@@ -319,6 +349,18 @@ impl GitMe {
                     match result {
                         Ok(snap) => repo.set_snapshot(snap),
                         Err(e) => self.error = Some(e),
+                    }
+                    if std::mem::take(&mut repo.reload_diff) {
+                        let status = &repo.snap.status;
+                        let same = |list: &[git::FileChange], path: &str| list.iter().find(|f| f.path == path).cloned();
+                        reload = match repo.diff.as_ref().map(|(t, _)| t) {
+                            Some(DiffTarget::Unstaged(f)) => same(&status.unstaged, &f.path).map(DiffTarget::Unstaged),
+                            Some(DiffTarget::Staged(f)) => same(&status.staged, &f.path).map(DiffTarget::Staged),
+                            _ => None,
+                        };
+                        if reload.is_none() {
+                            repo.diff = None;
+                        }
                     }
                 }
                 Msg::Detail(hash, result) => {
@@ -347,9 +389,8 @@ impl GitMe {
                             repo.message.clear();
                             repo.amend = false;
                         }
-                        if matches!(repo.diff, Some((DiffTarget::Staged(_) | DiffTarget::Unstaged(_), _))) {
-                            repo.diff = None;
-                        }
+                        repo.reload_diff =
+                            matches!(repo.diff, Some((DiffTarget::Staged(_) | DiffTarget::Unstaged(_), _)));
                     }
                     if let Err(e) = result {
                         self.error = Some(e);
@@ -368,6 +409,9 @@ impl GitMe {
                     self.found = Some(found);
                 }
             }
+        }
+        if let Some(target) = reload {
+            self.apply(ctx, Action::Diff(target));
         }
     }
 
@@ -407,8 +451,15 @@ impl GitMe {
 
     fn apply(&mut self, ctx: &egui::Context, action: Action) {
         match action {
-            Action::Git(args) => self.git(args),
-            Action::Confirm(text, args) => self.dialog = Some(Dialog::Confirm { text, args }),
+            Action::Git(args) => self.git(args, None),
+            Action::Patch(args, patch) => self.git(args, Some(patch)),
+            Action::Confirm(text, args) => {
+                self.dialog = Some(Dialog::Confirm {
+                    text,
+                    args,
+                    input: None,
+                })
+            }
             Action::Dialog(dialog) => self.dialog = Some(dialog),
             Action::Select(selection) => self.select(selection),
             Action::Jump(hash) => {
@@ -421,7 +472,14 @@ impl GitMe {
             }
             Action::Diff(target) => {
                 let Some(repo) = &mut self.repo else { return };
-                repo.diff = Some((target.clone(), None));
+                let same_file = repo
+                    .diff
+                    .as_ref()
+                    .is_some_and(|(open, _)| open.file().path == target.file().path);
+                let shown = repo.diff.take().filter(|_| same_file).and_then(|(_, diff)| diff);
+                repo.diff = Some((target.clone(), shown));
+                repo.picked.clear();
+                repo.anchor = None;
                 let path = repo.path.clone();
                 self.worker.spawn(move || {
                     let diff = git::diff(&path, &target);
@@ -442,7 +500,7 @@ impl GitMe {
                 args.push("-m".into());
                 args.push(repo.message.trim().to_string());
                 repo.committing = true;
-                self.git(args);
+                self.git(args, None);
             }
             Action::PrefillAmend => {
                 let Some(repo) = &mut self.repo else { return };
@@ -453,7 +511,7 @@ impl GitMe {
             Action::Push(branch) => {
                 let Some(repo) = &self.repo else { return };
                 match push_args(&repo.snap, &branch) {
-                    Ok(args) => self.git(args),
+                    Ok(args) => self.git(args, None),
                     Err(e) => self.error = Some(e),
                 }
             }

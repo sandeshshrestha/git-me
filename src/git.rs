@@ -1,4 +1,5 @@
 use std::ffi::OsStr;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -9,21 +10,23 @@ const DATE_FORMAT: &str = "--date=format-local:%Y-%m-%d %H:%M";
 const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ad%x1f%s%x1f%b%x1e";
 const REF_FORMAT: &str = "--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track)";
 
-pub fn run<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Result<String, String> {
+fn command<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Command {
     let mut cmd = Command::new("git");
     cmd.current_dir(dir)
         .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .env("GIT_EDITOR", "true")
-        .stdin(Stdio::null());
+        .env("GIT_EDITOR", "true");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    let out = cmd.output().map_err(|e| format!("Could not run git: {e}"))?;
+    cmd
+}
+
+fn finish(out: std::process::Output) -> Result<String, String> {
     if out.status.success() {
         return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
     }
@@ -33,6 +36,27 @@ pub fn run<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Result<String, String> {
     } else {
         Err(err)
     }
+}
+
+pub fn run<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Result<String, String> {
+    let out = command(dir, args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("Could not run git: {e}"))?;
+    finish(out)
+}
+
+pub fn run_with_input<S: AsRef<OsStr>>(dir: &Path, args: &[S], input: &str) -> Result<String, String> {
+    let mut child = command(dir, args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Could not run git: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(input.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    finish(child.wait_with_output().map_err(|e| e.to_string())?)
 }
 
 pub fn version() -> Option<String> {
@@ -431,7 +455,14 @@ pub struct DiffLine {
     pub kind: LineKind,
     pub old: Option<u32>,
     pub new: Option<u32>,
-    pub text: String,
+    raw: String,
+    skip: usize,
+}
+
+impl DiffLine {
+    pub fn text(&self) -> &str {
+        self.raw.get(self.skip..).unwrap_or_default().trim_end_matches('\r')
+    }
 }
 
 #[derive(Default)]
@@ -439,13 +470,74 @@ pub struct Diff {
     pub lines: Vec<DiffLine>,
     pub width: usize,
     pub note: Option<String>,
+    header: String,
+    pub patchable: bool,
 }
 
 impl Diff {
-    fn push(&mut self, kind: LineKind, old: Option<u32>, new: Option<u32>, text: &str) {
-        let text = text.replace('\t', "    ");
-        self.width = self.width.max(text.chars().count());
-        self.lines.push(DiffLine { kind, old, new, text });
+    fn push(&mut self, kind: LineKind, old: Option<u32>, new: Option<u32>, raw: &str, skip: usize) {
+        let line = DiffLine {
+            kind,
+            old,
+            new,
+            raw: raw.to_string(),
+            skip,
+        };
+        let width = line.text().chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
+        self.width = self.width.max(width);
+        self.lines.push(line);
+    }
+
+    pub fn patch(&self, picked: impl Fn(usize) -> bool, reverse: bool) -> Option<String> {
+        let mut out = self.header.clone();
+        let mut any = false;
+        let mut i = 0;
+        while i < self.lines.len() {
+            if self.lines[i].kind != LineKind::Hunk {
+                i += 1;
+                continue;
+            }
+            let (old_start, new_start) = hunk_start(&self.lines[i].raw);
+            let (mut old_count, mut new_count) = (0, 0);
+            let mut body = String::new();
+            let mut changed = false;
+            let mut kept = false;
+            i += 1;
+            while let Some(line) = self.lines.get(i).filter(|l| l.kind != LineKind::Hunk) {
+                let sign = match line.kind {
+                    LineKind::Context => Some(' '),
+                    LineKind::Add | LineKind::Del if picked(i) => {
+                        changed = true;
+                        Some(if line.kind == LineKind::Add { '+' } else { '-' })
+                    }
+                    LineKind::Add => reverse.then_some(' '),
+                    LineKind::Del => (!reverse).then_some(' '),
+                    _ => None,
+                };
+                if line.kind == LineKind::Note {
+                    if kept {
+                        body.push_str(&line.raw);
+                        body.push('\n');
+                    }
+                } else {
+                    kept = sign.is_some();
+                }
+                if let Some(sign) = sign {
+                    old_count += u32::from(sign != '+');
+                    new_count += u32::from(sign != '-');
+                    body.push(sign);
+                    body.push_str(&line.raw[1..]);
+                    body.push('\n');
+                }
+                i += 1;
+            }
+            if changed {
+                any = true;
+                out.push_str(&format!("@@ -{old_start},{old_count} +{new_start},{new_count} @@\n"));
+                out.push_str(&body);
+            }
+        }
+        any.then_some(out)
     }
 }
 
@@ -478,7 +570,7 @@ fn untracked(path: &Path) -> Diff {
         Ok(bytes) if bytes.iter().take(8000).any(|&b| b == 0) => diff.note = Some("Binary file".into()),
         Ok(bytes) => {
             for (i, line) in String::from_utf8_lossy(&bytes).lines().enumerate() {
-                diff.push(LineKind::Add, None, Some(i as u32 + 1), line);
+                diff.push(LineKind::Add, None, Some(i as u32 + 1), &format!("+{line}"), 1);
             }
         }
     }
@@ -490,21 +582,27 @@ fn parse_diff(text: &str) -> Diff {
     let (mut old, mut new) = (0, 0);
     let mut in_hunk = false;
     let mut combined = false;
+    let mut files = 0;
     let mut side = None;
-    for line in text.lines() {
+    for line in text.strip_suffix('\n').unwrap_or(text).split('\n') {
         if line.starts_with("@@") {
             in_hunk = true;
             combined = line.starts_with("@@@");
             if !combined {
                 (old, new) = hunk_start(line);
             }
-            diff.push(LineKind::Hunk, None, None, line);
+            diff.push(LineKind::Hunk, None, None, line, 0);
             continue;
         }
         if !in_hunk {
+            if line.starts_with("diff ") {
+                files += 1;
+            }
             if line.starts_with("Binary files") {
                 diff.note = Some("Binary file changed".into());
             }
+            diff.header.push_str(line);
+            diff.header.push('\n');
             continue;
         }
         if combined {
@@ -531,28 +629,40 @@ fn parse_diff(text: &str) -> Diff {
             } else {
                 LineKind::Context
             };
-            diff.push(kind, None, None, text);
+            diff.push(kind, None, None, line, 2);
             continue;
         }
-        let rest = line.get(1..).unwrap_or_default();
         match line.as_bytes().first() {
             Some(b'+') => {
-                diff.push(LineKind::Add, None, Some(new), rest);
+                diff.push(LineKind::Add, None, Some(new), line, 1);
                 new += 1;
             }
             Some(b'-') => {
-                diff.push(LineKind::Del, Some(old), None, rest);
+                diff.push(LineKind::Del, Some(old), None, line, 1);
                 old += 1;
             }
             Some(b' ') => {
-                diff.push(LineKind::Context, Some(old), Some(new), rest);
+                diff.push(LineKind::Context, Some(old), Some(new), line, 1);
                 old += 1;
                 new += 1;
             }
-            Some(b'\\') => diff.push(LineKind::Note, None, None, line),
-            _ => in_hunk = false,
+            Some(b'\\') => diff.push(LineKind::Note, None, None, line, 0),
+            _ => {
+                in_hunk = false;
+                if line.starts_with("diff ") {
+                    files += 1;
+                }
+                diff.header.push_str(line);
+                diff.header.push('\n');
+            }
         }
     }
+    let whole_file = ["new file mode", "deleted file mode", "rename from", "copy from"];
+    diff.patchable = files == 1
+        && !combined
+        && diff.note.is_none()
+        && !diff.lines.is_empty()
+        && !whole_file.iter().any(|m| diff.header.contains(m));
     if diff.lines.is_empty() && diff.note.is_none() {
         diff.note = Some("No content changes".into());
     }
@@ -571,4 +681,111 @@ fn hunk_start(line: &str) -> (u32, u32) {
     };
     let old = number('-');
     (old, number('+'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo(name: &str, initial: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("gitme-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["config", "user.name", "Test"],
+            &["config", "user.email", "test@example.com"],
+            &["config", "core.autocrlf", "false"],
+        ] {
+            run(&dir, args).unwrap();
+        }
+        std::fs::write(dir.join("f.txt"), initial).unwrap();
+        run(&dir, &["add", "."]).unwrap();
+        run(&dir, &["commit", "-qm", "init"]).unwrap();
+        dir
+    }
+
+    fn file(code: char) -> FileChange {
+        FileChange {
+            code,
+            path: "f.txt".into(),
+            old_path: None,
+        }
+    }
+
+    fn pick(diff: &Diff, text: &str) -> usize {
+        diff.lines.iter().position(|l| l.text() == text).unwrap()
+    }
+
+    fn apply(dir: &Path, args: &[&str], patch: String) {
+        run_with_input(dir, args, &patch).unwrap();
+    }
+
+    const STAGE: &[&str] = &["apply", "--cached", "--recount", "-"];
+
+    #[test]
+    fn stages_one_line_of_a_hunk() {
+        let dir = repo("stage", "a\nb\nc\n");
+        std::fs::write(dir.join("f.txt"), "a\nx\nb\ny\nc\n").unwrap();
+        let diff = diff(&dir, &DiffTarget::Unstaged(file('M'))).unwrap();
+        assert!(diff.patchable);
+        let x = pick(&diff, "x");
+        apply(&dir, STAGE, diff.patch(|i| i == x, false).unwrap());
+        assert_eq!(run(&dir, &["show", ":f.txt"]).unwrap(), "a\nx\nb\nc\n");
+        assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), "a\nx\nb\ny\nc\n");
+    }
+
+    #[test]
+    fn unstages_one_line() {
+        let dir = repo("unstage", "a\nb\nc\n");
+        std::fs::write(dir.join("f.txt"), "a\nb2\nc\nd\n").unwrap();
+        run(&dir, &["add", "f.txt"]).unwrap();
+        let diff = diff(&dir, &DiffTarget::Staged(file('M'))).unwrap();
+        let d = pick(&diff, "d");
+        apply(
+            &dir,
+            &["apply", "--cached", "--reverse", "--recount", "-"],
+            diff.patch(|i| i == d, true).unwrap(),
+        );
+        assert_eq!(run(&dir, &["show", ":f.txt"]).unwrap(), "a\nb2\nc\n");
+    }
+
+    #[test]
+    fn discards_one_line_from_the_working_copy() {
+        let dir = repo("discard", "a\nb\nc\n");
+        std::fs::write(dir.join("f.txt"), "a\nb\nkeep\nc\ndrop\n").unwrap();
+        let diff = diff(&dir, &DiffTarget::Unstaged(file('M'))).unwrap();
+        let drop = pick(&diff, "drop");
+        apply(
+            &dir,
+            &["apply", "--reverse", "--recount", "-"],
+            diff.patch(|i| i == drop, true).unwrap(),
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), "a\nb\nkeep\nc\n");
+    }
+
+    #[test]
+    fn stages_a_whole_hunk_and_leaves_the_other() {
+        let lines: Vec<String> = (1..=30).map(|n| n.to_string()).collect();
+        let dir = repo("hunk", &(lines.join("\n") + "\n"));
+        let mut changed = lines.clone();
+        changed[1] = "two".into();
+        changed[27] = "twenty-eight".into();
+        std::fs::write(dir.join("f.txt"), changed.join("\n") + "\n").unwrap();
+        let diff = diff(&dir, &DiffTarget::Unstaged(file('M'))).unwrap();
+        let second = diff.lines.iter().rposition(|l| l.kind == LineKind::Hunk).unwrap();
+        apply(&dir, STAGE, diff.patch(|i| i < second, false).unwrap());
+        let staged = run(&dir, &["show", ":f.txt"]).unwrap();
+        assert!(staged.contains("two\n") && !staged.contains("twenty-eight"));
+    }
+
+    #[test]
+    fn keeps_windows_line_endings() {
+        let dir = repo("crlf", "a\r\nb\r\n");
+        std::fs::write(dir.join("f.txt"), "a\r\nx\r\nb\r\ny\r\n").unwrap();
+        let diff = diff(&dir, &DiffTarget::Unstaged(file('M'))).unwrap();
+        let x = pick(&diff, "x");
+        apply(&dir, STAGE, diff.patch(|i| i == x, false).unwrap());
+        assert_eq!(run(&dir, &["show", ":f.txt"]).unwrap(), "a\r\nx\r\nb\r\n");
+    }
 }

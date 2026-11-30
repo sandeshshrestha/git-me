@@ -74,11 +74,16 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
     let resp = egui::Modal::new(egui::Id::unique("dialog")).show(ctx, |ui| {
         ui.set_width(420.0);
         match current {
-            Dialog::Confirm { text, args } => {
+            Dialog::Confirm { text, args, input } => {
                 ui.label(RichText::new("Are you sure?").strong().size(15.0));
                 ui.add_space(6.0);
                 ui.label(text.as_str());
-                done = buttons(ui, "Yes", true).map(|ok| ok.then(|| Action::Git(args.clone())));
+                done = buttons(ui, "Yes", true).map(|ok| {
+                    ok.then(|| match input {
+                        Some(input) => Action::Patch(args.clone(), input.clone()),
+                        None => Action::Git(args.clone()),
+                    })
+                });
             }
             Dialog::Branch { at, name, checkout } => {
                 ui.label(

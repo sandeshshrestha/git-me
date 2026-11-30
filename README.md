@@ -37,7 +37,7 @@ every month. GitMe is a single native binary written in Rust:
 - Stashes appear in the graph next to the commit they were made on
 - Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
   per repository
-- Stage, unstage and discard files, then commit or amend
+- Stage, unstage and discard whole files, single hunks or individual lines, then commit or amend
 - Colored diffs with line numbers for commits, staged and unstaged changes
 - Fetch, pull and push (sets the upstream for new branches automatically)
 - Checkout, create, delete, merge and rebase branches from a right-click menu
@@ -146,6 +146,8 @@ Open a repository from the start screen or the repository menu in the top left. 
 
 - **Click** a commit to see its message and changed files; click a file to see its diff.
 - **Click the WIP row** at the top of the graph to stage changes and commit.
+- **In a diff**, use **Stage hunk** on any hunk, or click lines (Shift-click for a range) and stage,
+  unstage or discard just those lines.
 - **Double-click** a branch in the sidebar to check it out.
 - **Right-click** branches, tags, stashes, commits and files for everything else.
 - **Hover** any toolbar button to see what it does and which git command it runs.
@@ -205,7 +207,6 @@ on every push to `main`. Turn it on once under **Settings → Pages → Source: 
 
 ## Roadmap
 
-- Stage and discard individual hunks and lines
 - File history and blame
 - Interactive rebase
 - Submodules
