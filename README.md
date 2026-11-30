@@ -21,8 +21,10 @@
 Most graphical Git clients are web apps in a desktop wrapper, need an account, or cost money
 every month. GitMe is a single native binary written in Rust:
 
-- **Small and light.** Tens of megabytes of memory, no bundled browser, no background services.
+- **Small and light.** An 8 MB download that uses about 40 MB of memory with a repository of
+  thousands of commits open. No bundled browser, no background services.
 - **Zero CPU when idle.** The window only redraws when you interact with it or the repository changes.
+  There are no timers and no polling.
 - **Works with your setup.** GitMe runs the `git` already on your computer, so your SSH keys,
   credential helpers, hooks, commit signing and `.gitconfig` all work as they do in the terminal.
 - **Private.** It never talks to any server except the Git remotes you push to and pull from.

@@ -65,7 +65,7 @@ fn file_row(ui: &mut egui::Ui, file: &FileChange, selected: bool, button: Option
             .text(
                 pos2(x, cy),
                 Align2::LEFT_CENTER,
-                format!("{old} → "),
+                format!("{old} › "),
                 font.clone(),
                 weak,
             )

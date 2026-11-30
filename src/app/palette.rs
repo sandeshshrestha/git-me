@@ -104,7 +104,7 @@ pub fn show(
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.weak("↑↓ select · Enter open · Esc close");
+            ui.weak("Up/Down select · Enter open · Esc close");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match found {
                 Some(found) => ui.weak(format!("Found {} repositories", found.len())),
                 None => {

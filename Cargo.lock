@@ -794,7 +794,6 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "eframe",
- "egui",
  "notify",
  "rfd",
  "serde",
