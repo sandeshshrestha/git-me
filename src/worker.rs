@@ -1,0 +1,41 @@
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use eframe::egui;
+
+use crate::git::{CommitDetail, Diff, DiffTarget, Snapshot};
+
+pub enum Msg {
+    Snapshot(u64, Result<Snapshot, String>),
+    Detail(String, Result<CommitDetail, String>),
+    Diff(DiffTarget, Result<Diff, String>),
+    Done(Result<(), String>),
+    Cloned(Result<PathBuf, String>),
+    Scanned(Vec<PathBuf>),
+}
+
+pub struct Worker {
+    tx: Sender<Msg>,
+    rx: Receiver<Msg>,
+    ctx: egui::Context,
+}
+
+impl Worker {
+    pub fn new(ctx: egui::Context) -> Self {
+        let (tx, rx) = channel();
+        Self { tx, rx, ctx }
+    }
+
+    pub fn spawn(&self, job: impl FnOnce() -> Msg + Send + 'static) {
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(job());
+            ctx.request_repaint();
+        });
+    }
+
+    pub fn try_recv(&self) -> Option<Msg> {
+        self.rx.try_recv().ok()
+    }
+}
