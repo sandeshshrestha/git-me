@@ -1,7 +1,6 @@
-use std::f32::consts::FRAC_PI_2;
-
 use eframe::egui::{
-    self, Align2, Color32, FontId, Key, Modifiers, Painter, Pos2, Rect, Sense, Shape, Stroke, pos2, vec2,
+    self, Align2, Color32, FontId, Key, Modifiers, Painter, Pos2, Rect, Sense, Shape, Stroke, epaint::CubicBezierShape,
+    pos2, vec2,
 };
 
 use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, short};
@@ -14,14 +13,14 @@ const REFS_W: f32 = 190.0;
 const MAX_LANES: usize = 16;
 const HEADER: f32 = 22.0;
 const PALETTE: [Color32; 8] = [
-    Color32::from_rgb(32, 160, 192),
-    Color32::from_rgb(47, 111, 235),
-    Color32::from_rgb(160, 32, 208),
-    Color32::from_rgb(222, 38, 160),
-    Color32::from_rgb(214, 36, 36),
-    Color32::from_rgb(232, 137, 12),
-    Color32::from_rgb(52, 176, 74),
-    Color32::from_rgb(196, 176, 0),
+    Color32::from_rgb(94, 174, 255),
+    Color32::from_rgb(255, 159, 67),
+    Color32::from_rgb(166, 128, 255),
+    Color32::from_rgb(46, 204, 160),
+    Color32::from_rgb(255, 107, 129),
+    Color32::from_rgb(255, 209, 102),
+    Color32::from_rgb(120, 200, 80),
+    Color32::from_rgb(230, 120, 220),
 ];
 
 fn lane_color(i: usize) -> Color32 {
@@ -166,20 +165,15 @@ fn paint_header(ui: &egui::Ui, rect: Rect, cols: &Columns) {
     );
 }
 
-fn elbow(painter: &Painter, y: f32, node_x: f32, lane_x: f32, end_y: f32, stroke: Stroke) {
-    let sx = (lane_x - node_x).signum();
-    let sy = (end_y - y).signum();
-    let r = 8.0_f32.min((lane_x - node_x).abs()).min((end_y - y).abs());
-    let mut points = vec![pos2(node_x, y)];
-    for step in 0..=6 {
-        let angle = step as f32 / 6.0 * FRAC_PI_2;
-        points.push(pos2(
-            lane_x - sx * r + sx * r * angle.sin(),
-            y + sy * r - sy * r * angle.cos(),
-        ));
-    }
-    points.push(pos2(lane_x, end_y));
-    painter.add(Shape::line(points, stroke));
+fn curve(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke) {
+    let ym = (from.y + to.y) / 2.0;
+    let points = [from, pos2(from.x, ym), pos2(to.x, ym), to];
+    painter.add(CubicBezierShape::from_points_stroke(
+        points,
+        false,
+        Color32::TRANSPARENT,
+        stroke,
+    ));
 }
 
 fn draw_lines(painter: &Painter, rect: Rect, cols: &Columns, row: &Row) {
@@ -191,9 +185,19 @@ fn draw_lines(painter: &Painter, rect: Rect, cols: &Columns, row: &Row) {
             let x = cols.lane_x(seg.from);
             painter.line_segment([pos2(x, mid), pos2(x, end)], stroke);
         } else if seg.lower {
-            elbow(painter, mid, cols.lane_x(seg.from), cols.lane_x(seg.to), end, stroke);
+            curve(
+                painter,
+                pos2(cols.lane_x(seg.from), mid),
+                pos2(cols.lane_x(seg.to), end),
+                stroke,
+            );
         } else {
-            elbow(painter, mid, cols.lane_x(seg.to), cols.lane_x(seg.from), end, stroke);
+            curve(
+                painter,
+                pos2(cols.lane_x(seg.from), end),
+                pos2(cols.lane_x(seg.to), mid),
+                stroke,
+            );
         }
     }
 }
@@ -215,13 +219,15 @@ fn avatar_color(name: &str) -> Color32 {
     Color32::from(egui::ecolor::Hsva::new((hash % 360) as f32 / 360.0, 0.45, 0.55, 1.0))
 }
 
-fn draw_node(painter: &Painter, center: Pos2, color: Color32, commit: &Commit) {
+fn draw_node(painter: &Painter, center: Pos2, color: Color32, commit: &Commit, bg: Color32) {
     if commit.parents.len() > 1 {
-        painter.circle_filled(center, 5.0, color);
+        painter.circle_filled(center, 5.5, bg);
+        painter.circle_stroke(center, 5.0, Stroke::new(2.0, color));
         return;
     }
-    painter.circle_filled(center, 11.0, color);
-    painter.circle_filled(center, 9.0, avatar_color(&commit.author));
+    let tile = Rect::from_center_size(center, vec2(21.0, 21.0));
+    painter.rect_filled(tile, 7.0, avatar_color(&commit.author));
+    painter.rect_stroke(tile, 7.0, Stroke::new(2.0, color), egui::StrokeKind::Outside);
     painter.text(
         center,
         Align2::CENTER_CENTER,
@@ -231,31 +237,15 @@ fn draw_node(painter: &Painter, center: Pos2, color: Color32, commit: &Commit) {
     );
 }
 
-fn row_tint(painter: &Painter, rect: Rect, cols: &Columns, node_x: f32, color: Color32, selected: bool, hovered: bool) {
-    let alpha = if selected {
-        0.45
+fn row_tint(painter: &Painter, rect: Rect, cols: &Columns, color: Color32, selected: bool, hovered: bool) {
+    let row = rect.shrink2(vec2(0.0, 1.0));
+    if selected {
+        painter.rect_filled(row, 0.0, color.gamma_multiply(0.22));
     } else if hovered {
-        0.24
-    } else {
-        0.12
-    };
-    let band = Rect::from_min_max(
-        pos2(node_x, rect.top() + 1.0),
-        pos2(cols.message_left, rect.bottom() - 1.0),
-    );
-    painter.rect_filled(band, 0.0, color.gamma_multiply(alpha));
-    if selected || hovered {
-        let rest = Rect::from_min_max(
-            pos2(cols.message_left, rect.top() + 1.0),
-            pos2(rect.right(), rect.bottom() - 1.0),
-        );
-        painter.rect_filled(rest, 0.0, color.gamma_multiply(alpha * 0.6));
+        painter.rect_filled(row, 0.0, color.gamma_multiply(0.1));
     }
-    painter.rect_filled(
-        Rect::from_min_size(pos2(cols.message_left, rect.top() + 1.0), vec2(3.0, ROW - 2.0)),
-        0.0,
-        color,
-    );
+    let accent = Rect::from_min_size(pos2(cols.message_left, rect.top() + 6.0), vec2(3.0, ROW - 12.0));
+    painter.rect_filled(accent, 1.5, color);
 }
 
 fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, repo: &Repo, head_row: Option<usize>) {
@@ -265,7 +255,7 @@ fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, rep
     let x = cols.lane_x(head_col);
     let center = pos2(x, rect.center().y);
     let selected = repo.selection == Selection::Wip;
-    row_tint(&painter, rect, cols, x, color, selected, resp.hovered());
+    row_tint(&painter, rect, cols, color, selected, resp.hovered());
 
     if head_row == Some(0) {
         let dashes = Shape::dashed_line(
@@ -356,32 +346,39 @@ fn labels(repo: &Repo, commit: &Commit) -> Vec<Label> {
     labels
 }
 
-fn ref_pill(painter: &Painter, left: f32, cy: f32, label: &Label, fill: Color32) -> Rect {
-    let galley = painter.layout_no_wrap(label.text.clone(), FontId::proportional(12.5), Color32::WHITE);
+fn ref_pill(painter: &Painter, left: f32, cy: f32, label: &Label, color: Color32, bg: Color32, text: Color32) -> Rect {
+    let fill = if label.current {
+        color
+    } else {
+        color.lerp_to_gamma(bg, 0.78)
+    };
+    let ink = if label.current { Color32::WHITE } else { text };
+    let galley = painter.layout_no_wrap(label.text.clone(), FontId::proportional(12.5), ink);
     let lead = if label.tag || label.current { 15.0 } else { 0.0 };
     let icons_w = if label.local { 18.0 } else { 0.0 } + if label.remote { 17.0 } else { 0.0 };
     let text_w = galley.size().x.min(REFS_W - 48.0 - lead - icons_w);
     let pill = Rect::from_min_size(pos2(left, cy - 11.0), vec2(7.0 + lead + text_w + icons_w + 7.0, 22.0));
-    painter.rect_filled(pill, 3.0, fill);
+    painter.rect_filled(pill, 11.0, fill);
+    painter.rect_stroke(pill, 11.0, Stroke::new(1.0, color), egui::StrokeKind::Inside);
     let inner = painter.with_clip_rect(pill.shrink(1.0));
     let mut x = pill.left() + 7.0;
     if label.tag {
-        icons::tag(&inner, pos2(x + 5.0, cy), Color32::WHITE);
+        icons::tag(&inner, pos2(x + 5.0, cy), ink);
     } else if label.current {
-        icons::check(&inner, pos2(x + 5.0, cy), Color32::WHITE);
+        icons::check(&inner, pos2(x + 5.0, cy), ink);
     }
     x += lead;
     let text_clip = Rect::from_min_max(pos2(x, pill.top()), pos2(x + text_w, pill.bottom()));
     inner
         .with_clip_rect(text_clip)
-        .galley(pos2(x, cy - galley.size().y / 2.0), galley, Color32::WHITE);
+        .galley(pos2(x, cy - galley.size().y / 2.0), galley, ink);
     x += text_w;
     if label.local {
-        icons::laptop(&inner, pos2(x + 11.0, cy), Color32::WHITE);
+        icons::laptop(&inner, pos2(x + 11.0, cy), ink);
         x += 18.0;
     }
     if label.remote {
-        icons::cloud(&inner, pos2(x + 9.0, cy), Color32::WHITE, fill);
+        icons::cloud(&inner, pos2(x + 9.0, cy), ink, fill);
     }
     pill
 }
@@ -402,7 +399,7 @@ fn commit_row(
     let node = pos2(cols.lane_x(row.col), rect.center().y);
     let painter = ui.painter_at(rect);
 
-    row_tint(&painter, rect, cols, node.x, color, selected, resp.hovered());
+    row_tint(&painter, rect, cols, color, selected, resp.hovered());
 
     let graph = painter.with_clip_rect(Rect::from_min_max(
         pos2(rect.left(), rect.top()),
@@ -426,13 +423,20 @@ fn commit_row(
     if let Some(first) = labels.first() {
         let refs_painter =
             painter.with_clip_rect(Rect::from_min_max(rect.min, pos2(cols.graph_left - 4.0, rect.bottom())));
-        let fill = if first.current {
-            color
-        } else {
-            color.lerp_to_gamma(ui.visuals().panel_fill, 0.4)
-        };
-        let pill = ref_pill(&refs_painter, rect.left() + 8.0, node.y, first, fill);
-        graph.line_segment([pos2(pill.right(), node.y), node], Stroke::new(2.0, color));
+        let visuals = ui.visuals();
+        let pill = ref_pill(
+            &refs_painter,
+            rect.left() + 10.0,
+            node.y,
+            first,
+            color,
+            visuals.panel_fill,
+            visuals.strong_text_color(),
+        );
+        graph.line_segment(
+            [pos2(pill.right(), node.y), node],
+            Stroke::new(1.5, color.gamma_multiply(0.8)),
+        );
         if labels.len() > 1 {
             refs_painter.text(
                 pos2(cols.graph_left - 8.0, node.y),
@@ -463,7 +467,7 @@ fn commit_row(
         );
         graph.line_segment([node + vec2(-4.0, 3.0), node + vec2(4.0, 3.0)], Stroke::new(1.5, color));
     } else {
-        draw_node(&graph, node, color, commit);
+        draw_node(&graph, node, color, commit, ui.visuals().panel_fill);
     }
 
     let visuals = ui.visuals();
