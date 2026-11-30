@@ -1,0 +1,124 @@
+use std::path::{Path, PathBuf};
+
+use eframe::egui::{self, Align2, Key, Modifiers, RichText, Sense, vec2};
+
+use super::{Action, Palette};
+
+fn matches(path: &Path, terms: &[String]) -> bool {
+    let text = path.to_string_lossy().to_lowercase();
+    terms.iter().all(|t| text.contains(t.as_str()))
+}
+
+pub fn show(
+    ctx: &egui::Context,
+    palette: &mut Option<Palette>,
+    recent: &[PathBuf],
+    found: Option<&[PathBuf]>,
+    acts: &mut Vec<Action>,
+) {
+    let Some(state) = palette else { return };
+    let terms: Vec<String> = state.query.split_whitespace().map(str::to_lowercase).collect();
+    let mut items: Vec<(&PathBuf, bool)> = recent
+        .iter()
+        .filter(|p| matches(p, &terms))
+        .map(|p| (p, true))
+        .collect();
+    for path in found.unwrap_or_default() {
+        if !recent.contains(path) && matches(path, &terms) {
+            items.push((path, false));
+        }
+    }
+    let shown = items.len().min(12);
+    state.selected = state.selected.min(shown.saturating_sub(1));
+
+    let (up, down, enter) = ctx.input_mut(|i| {
+        (
+            i.consume_key(Modifiers::NONE, Key::ArrowUp),
+            i.consume_key(Modifiers::NONE, Key::ArrowDown),
+            i.consume_key(Modifiers::NONE, Key::Enter),
+        )
+    });
+    if up {
+        state.selected = state.selected.saturating_sub(1);
+    }
+    if down && state.selected + 1 < shown {
+        state.selected += 1;
+    }
+    let mut chosen = enter
+        .then(|| items.get(state.selected).map(|(p, _)| (*p).clone()))
+        .flatten();
+
+    let id = egui::Id::unique("palette");
+    let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, 80.0));
+    let resp = egui::Modal::new(id).area(area).show(ctx, |ui| {
+        ui.set_width(560.0);
+        let input = ui.add(
+            egui::TextEdit::singleline(&mut state.query)
+                .hint_text("Search repositories")
+                .desired_width(f32::INFINITY)
+                .font(egui::TextStyle::Heading),
+        );
+        if !input.has_focus() {
+            input.request_focus();
+        }
+        ui.add_space(6.0);
+        for (i, (path, is_recent)) in items.iter().take(shown).enumerate() {
+            let name = path
+                .file_name()
+                .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+            let selected = i == state.selected;
+            let resp = ui
+                .horizontal(|ui| {
+                    ui.set_min_width(ui.available_width());
+                    let mut title = RichText::new(name).strong();
+                    let mut location = RichText::new(path.display().to_string()).size(12.0);
+                    if selected {
+                        title = title.color(ui.visuals().selection.stroke.color);
+                        location = location.color(ui.visuals().selection.stroke.color);
+                    } else {
+                        location = location.color(ui.visuals().weak_text_color());
+                    }
+                    ui.label(title);
+                    ui.label(location);
+                    if *is_recent {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.weak("recent");
+                        });
+                    }
+                })
+                .response
+                .interact(Sense::click());
+            if selected {
+                ui.painter().rect_filled(
+                    resp.rect.expand(3.0),
+                    3.0,
+                    ui.visuals().selection.bg_fill.gamma_multiply(0.5),
+                );
+            }
+            if resp.hovered() {
+                state.selected = i;
+            }
+            if resp.clicked() {
+                chosen = Some((*path).clone());
+            }
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.weak("↑↓ select · Enter open · Esc close");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match found {
+                Some(found) => ui.weak(format!("Found {} repositories", found.len())),
+                None => {
+                    ui.spinner();
+                    ui.weak("Searching your home folder…")
+                }
+            });
+        });
+    });
+
+    if let Some(path) = chosen {
+        acts.push(Action::OpenRepo(path));
+        *palette = None;
+    } else if resp.should_close() {
+        *palette = None;
+    }
+}

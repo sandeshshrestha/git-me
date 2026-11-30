@@ -1,0 +1,141 @@
+use std::path::PathBuf;
+
+use eframe::egui::{self, Key, RichText};
+
+use super::{Action, Dialog, short};
+
+fn buttons(ui: &mut egui::Ui, ok: &str, enabled: bool) -> Option<bool> {
+    let mut result = None;
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        let enter = ui.input(|i| i.key_pressed(Key::Enter));
+        if ui.add_enabled(enabled, egui::Button::new(ok)).clicked() || (enabled && enter) {
+            result = Some(true);
+        }
+        if ui.button("Cancel").clicked() {
+            result = Some(false);
+        }
+    });
+    result
+}
+
+fn name_input(ui: &mut egui::Ui, value: &mut String, hint: &str) {
+    let resp = ui.add(
+        egui::TextEdit::singleline(value)
+            .hint_text(hint)
+            .desired_width(f32::INFINITY),
+    );
+    if !resp.has_focus() && !resp.lost_focus() {
+        resp.request_focus();
+    }
+}
+
+fn label_for(at: &str) -> String {
+    if at.len() == 40 {
+        short(at).to_string()
+    } else {
+        at.to_string()
+    }
+}
+
+fn clone_name(url: &str) -> &str {
+    let url = url.trim().trim_end_matches('/');
+    let url = url.strip_suffix(".git").unwrap_or(url);
+    url.rsplit(['/', ':', '\\']).next().unwrap_or_default()
+}
+
+pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Action>) {
+    let Some(current) = dialog else { return };
+    let mut done = None;
+    let resp = egui::Modal::new(egui::Id::unique("dialog")).show(ctx, |ui| {
+        ui.set_width(420.0);
+        match current {
+            Dialog::Confirm { text, args } => {
+                ui.label(RichText::new("Are you sure?").strong().size(15.0));
+                ui.add_space(6.0);
+                ui.label(text.as_str());
+                done = buttons(ui, "Yes", true).map(|ok| ok.then(|| Action::Git(args.clone())));
+            }
+            Dialog::Branch { at, name, checkout } => {
+                ui.label(
+                    RichText::new(format!("New branch at {}", label_for(at)))
+                        .strong()
+                        .size(15.0),
+                );
+                ui.add_space(6.0);
+                name_input(ui, name, "branch-name");
+                ui.checkbox(checkout, "Check out the new branch");
+                let name = name.trim().to_string();
+                done = buttons(ui, "Create branch", !name.is_empty()).map(|ok| {
+                    ok.then(|| {
+                        let args = if *checkout {
+                            vec!["switch".into(), "-c".into(), name, at.clone()]
+                        } else {
+                            vec!["branch".into(), name, at.clone()]
+                        };
+                        Action::Git(args)
+                    })
+                });
+            }
+            Dialog::Tag { at, name } => {
+                ui.label(
+                    RichText::new(format!("New tag at {}", label_for(at)))
+                        .strong()
+                        .size(15.0),
+                );
+                ui.add_space(6.0);
+                name_input(ui, name, "v1.0.0");
+                let name = name.trim().to_string();
+                done = buttons(ui, "Create tag", !name.is_empty())
+                    .map(|ok| ok.then(|| Action::Git(vec!["tag".into(), name, at.clone()])));
+            }
+            Dialog::Stash { message } => {
+                ui.label(RichText::new("Stash changes").strong().size(15.0));
+                ui.weak("Saves all changes, including untracked files, and cleans the working tree.");
+                ui.add_space(6.0);
+                name_input(ui, message, "Message (optional)");
+                done = buttons(ui, "Stash", true).map(|ok| {
+                    ok.then(|| {
+                        let mut args = vec!["stash".into(), "push".into(), "--include-untracked".into()];
+                        if !message.trim().is_empty() {
+                            args.push("-m".into());
+                            args.push(message.trim().to_string());
+                        }
+                        Action::Git(args)
+                    })
+                });
+            }
+            Dialog::Clone { url, parent } => {
+                ui.label(RichText::new("Clone repository").strong().size(15.0));
+                ui.add_space(6.0);
+                ui.label("Repository URL");
+                name_input(ui, url, "https://github.com/user/project.git");
+                ui.add_space(4.0);
+                ui.label("Into folder");
+                ui.horizontal(|ui| {
+                    if ui.button("Browse…").clicked()
+                        && let Some(dir) = rfd::FileDialog::new().pick_folder()
+                    {
+                        *parent = dir.display().to_string();
+                    }
+                    ui.add(egui::TextEdit::singleline(parent).desired_width(f32::INFINITY));
+                });
+                let name = clone_name(url);
+                let dest = PathBuf::from(parent.trim()).join(name);
+                if !name.is_empty() && !parent.trim().is_empty() {
+                    ui.weak(format!("Will clone into {}", dest.display()));
+                }
+                let ready = !name.is_empty() && !parent.trim().is_empty();
+                let url = url.trim().to_string();
+                done = buttons(ui, "Clone", ready).map(|ok| ok.then_some(Action::Clone(url, dest)));
+            }
+        }
+    });
+    if resp.should_close() && done.is_none() {
+        done = Some(None);
+    }
+    if let Some(action) = done {
+        acts.extend(action);
+        *dialog = None;
+    }
+}

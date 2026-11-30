@@ -1,0 +1,332 @@
+use eframe::egui::{self, Align2, Color32, FontId, Key, Modifiers, Rect, RichText, Sense, pos2, vec2};
+
+use super::{Action, Repo, Selection, confirm, git_action};
+use crate::git::{DiffTarget, FileChange, RepoState};
+
+pub fn status_color(code: char) -> Color32 {
+    match code {
+        'A' | '?' => Color32::from_rgb(108, 192, 112),
+        'D' | 'U' => Color32::from_rgb(240, 112, 106),
+        'R' | 'C' => Color32::from_rgb(106, 169, 240),
+        _ => Color32::from_rgb(229, 181, 103),
+    }
+}
+
+fn status_letter(code: char) -> char {
+    match code {
+        '?' => 'A',
+        'U' => '!',
+        c => c,
+    }
+}
+
+fn file_row(ui: &mut egui::Ui, file: &FileChange, selected: bool, button: Option<&str>) -> (egui::Response, bool) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
+    let hovered = ui.rect_contains_pointer(rect);
+    let (fill, text, weak) = {
+        let v = ui.visuals();
+        let fill = if selected {
+            Some(v.selection.bg_fill)
+        } else if hovered {
+            Some(v.widgets.hovered.weak_bg_fill)
+        } else {
+            None
+        };
+        let text = if selected {
+            v.selection.stroke.color
+        } else {
+            v.text_color()
+        };
+        (fill, text, if selected { text } else { v.weak_text_color() })
+    };
+    let painter = ui.painter_at(rect);
+    if let Some(fill) = fill {
+        painter.rect_filled(rect, 3.0, fill);
+    }
+    let cy = rect.center().y;
+    painter.text(
+        pos2(rect.left() + 6.0, cy),
+        Align2::LEFT_CENTER,
+        status_letter(file.code),
+        FontId::monospace(12.5),
+        status_color(file.code),
+    );
+
+    let show_button = hovered && button.is_some();
+    let clip = Rect::from_min_max(
+        pos2(rect.left() + 22.0, rect.top()),
+        pos2(rect.right() - if show_button { 78.0 } else { 4.0 }, rect.bottom()),
+    );
+    let path_painter = painter.with_clip_rect(clip);
+    let font = FontId::proportional(13.0);
+    let mut x = clip.left();
+    if let Some(old) = &file.old_path {
+        x = path_painter
+            .text(
+                pos2(x, cy),
+                Align2::LEFT_CENTER,
+                format!("{old} → "),
+                font.clone(),
+                weak,
+            )
+            .right();
+    }
+    let (dir, name) = match file.path.rsplit_once('/') {
+        Some((dir, name)) => (format!("{dir}/"), name),
+        None => (String::new(), file.path.as_str()),
+    };
+    if !dir.is_empty() {
+        x = path_painter
+            .text(pos2(x, cy), Align2::LEFT_CENTER, dir, font.clone(), weak)
+            .right();
+    }
+    path_painter.text(pos2(x, cy), Align2::LEFT_CENTER, name, font, text);
+
+    let mut clicked = false;
+    if show_button && let Some(label) = button {
+        let area = Rect::from_min_max(
+            pos2(rect.right() - 74.0, rect.top() + 2.0),
+            pos2(rect.right() - 4.0, rect.bottom() - 2.0),
+        );
+        clicked = ui
+            .put(area, egui::Button::new(RichText::new(label).size(12.0)))
+            .clicked();
+    }
+    (resp, clicked)
+}
+
+fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, enabled: bool) -> bool {
+    let mut clicked = false;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).strong());
+        ui.weak(count.to_string());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            clicked = ui
+                .add_enabled(enabled, egui::Button::new(RichText::new(button).size(12.0)))
+                .clicked();
+        });
+    });
+    clicked
+}
+
+pub fn show(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, acts: &mut Vec<Action>) {
+    match repo.selection.clone() {
+        Selection::Wip => working_tree(ui, repo, busy, acts),
+        Selection::Commit(hash) => commit(ui, repo, &hash, acts),
+    }
+}
+
+fn commit(ui: &mut egui::Ui, repo: &Repo, hash: &str, acts: &mut Vec<Action>) {
+    let Some(detail) = repo
+        .detail
+        .as_ref()
+        .filter(|d| d.hash == hash || d.hash.starts_with(hash))
+    else {
+        ui.centered_and_justified(|ui| ui.spinner());
+        return;
+    };
+    let open = repo.diff.as_ref().map(|(t, _)| t);
+    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        ui.add_space(6.0);
+        let (subject, body) = detail.message.split_once('\n').unwrap_or((&detail.message, ""));
+        ui.label(RichText::new(subject).strong().size(15.0));
+        if !body.trim().is_empty() {
+            ui.add_space(4.0);
+            ui.label(body.trim());
+        }
+        ui.add_space(8.0);
+        egui::Grid::new("commit_meta")
+            .num_columns(2)
+            .spacing([10.0, 4.0])
+            .show(ui, |ui| {
+                ui.weak("Commit");
+                ui.horizontal(|ui| {
+                    ui.monospace(detail.hash.get(..10).unwrap_or(&detail.hash));
+                    if ui.small_button("Copy").clicked() {
+                        ui.ctx().copy_text(detail.hash.clone());
+                    }
+                });
+                ui.end_row();
+                ui.weak("Author");
+                ui.label(&detail.author);
+                ui.end_row();
+                ui.weak("Date");
+                ui.label(&detail.date);
+                ui.end_row();
+                if !detail.parents.is_empty() {
+                    ui.weak("Parents");
+                    ui.horizontal(|ui| {
+                        for parent in &detail.parents {
+                            if ui.link(RichText::new(super::short(parent)).monospace()).clicked() {
+                                acts.push(Action::Jump(parent.clone()));
+                            }
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
+        ui.add_space(6.0);
+        ui.separator();
+        ui.label(RichText::new(format!("{} changed files", detail.files.len())).strong());
+        ui.add_space(2.0);
+        for file in &detail.files {
+            let target = DiffTarget::Commit {
+                hash: detail.hash.clone(),
+                file: file.clone(),
+            };
+            let (resp, _) = file_row(ui, file, open == Some(&target), None);
+            if resp.clicked() {
+                acts.push(Action::Diff(target));
+            }
+            resp.context_menu(|ui| {
+                if ui.button("Open file").clicked() {
+                    acts.push(Action::OpenFile(file.path.clone()));
+                }
+                if ui.button("Copy path").clicked() {
+                    ui.ctx().copy_text(file.path.clone());
+                }
+            });
+        }
+    });
+}
+
+fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, acts: &mut Vec<Action>) {
+    let staged = repo.snap.status.staged.len();
+    egui::Panel::bottom("commit_box").show(ui, |ui| {
+        ui.add_space(6.0);
+        if repo.snap.state == RepoState::Merging && repo.message.is_empty() {
+            ui.weak("Finishing a merge: leave the message empty and press Continue above to use the default message.");
+        }
+        ui.add(
+            egui::TextEdit::multiline(&mut repo.message)
+                .hint_text("Commit message")
+                .desired_rows(4)
+                .desired_width(f32::INFINITY),
+        );
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut repo.amend, "Amend").changed() && repo.amend && repo.message.trim().is_empty() {
+                acts.push(Action::PrefillAmend);
+            }
+            let can_commit = !busy && !repo.message.trim().is_empty() && (repo.amend || staged > 0);
+            let label = match (repo.amend, staged) {
+                (true, _) => "Amend commit".to_string(),
+                (false, 1) => "Commit 1 file".to_string(),
+                (false, n) => format!("Commit {n} files"),
+            };
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = ui
+                    .add_enabled(can_commit, egui::Button::new(label))
+                    .on_hover_text("Ctrl+Enter");
+                let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
+                if button.clicked() || (shortcut && can_commit) {
+                    acts.push(Action::Commit);
+                }
+            });
+        });
+        ui.add_space(6.0);
+    });
+
+    let open = repo.diff.as_ref().map(|(t, _)| t);
+    let status = &repo.snap.status;
+    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        ui.add_space(6.0);
+        if section_header(
+            ui,
+            "Unstaged",
+            status.unstaged.len(),
+            "Stage all",
+            !busy && !status.unstaged.is_empty(),
+        ) {
+            acts.push(git_action(&["add", "-A"]));
+        }
+        for file in &status.unstaged {
+            let target = DiffTarget::Unstaged(file.clone());
+            let button = if file.code == 'U' { "Resolved" } else { "Stage" };
+            let (resp, stage) = file_row(ui, file, open == Some(&target), Some(button));
+            if stage {
+                acts.push(git_action(&["add", "--", &file.path]));
+            } else if resp.clicked() {
+                acts.push(Action::Diff(target));
+            }
+            resp.context_menu(|ui| unstaged_menu(ui, file, acts));
+        }
+
+        ui.add_space(12.0);
+        if section_header(
+            ui,
+            "Staged",
+            status.staged.len(),
+            "Unstage all",
+            !busy && !status.staged.is_empty(),
+        ) {
+            acts.push(git_action(&["reset", "-q"]));
+        }
+        for file in &status.staged {
+            let target = DiffTarget::Staged(file.clone());
+            let (resp, unstage) = file_row(ui, file, open == Some(&target), Some("Unstage"));
+            let mut paths = vec!["reset", "-q", "--"];
+            paths.extend(file.old_path.as_deref());
+            paths.push(&file.path);
+            if unstage {
+                acts.push(git_action(&paths));
+            } else if resp.clicked() {
+                acts.push(Action::Diff(target));
+            }
+            resp.context_menu(|ui| {
+                if ui.button("Unstage").clicked() {
+                    acts.push(git_action(&paths));
+                }
+                if ui.button("Open file").clicked() {
+                    acts.push(Action::OpenFile(file.path.clone()));
+                }
+                if ui.button("Copy path").clicked() {
+                    ui.ctx().copy_text(file.path.clone());
+                }
+            });
+        }
+
+        if status.is_empty() {
+            ui.add_space(20.0);
+            ui.vertical_centered(|ui| ui.weak("No changes in the working tree"));
+        }
+    });
+}
+
+fn unstaged_menu(ui: &mut egui::Ui, file: &FileChange, acts: &mut Vec<Action>) {
+    let path = file.path.as_str();
+    if file.code == 'U' {
+        if ui.button("Mark as resolved").clicked() {
+            acts.push(git_action(&["add", "--", path]));
+        }
+        if ui.button("Use ours").clicked() {
+            acts.push(git_action(&["checkout", "--ours", "--", path]));
+        }
+        if ui.button("Use theirs").clicked() {
+            acts.push(git_action(&["checkout", "--theirs", "--", path]));
+        }
+    } else {
+        if ui.button("Stage").clicked() {
+            acts.push(git_action(&["add", "--", path]));
+        }
+        if ui.button("Discard changes…").clicked() {
+            acts.push(if file.code == '?' {
+                confirm(
+                    format!("Delete the untracked file {path}?"),
+                    &["clean", "-f", "--", path],
+                )
+            } else {
+                confirm(
+                    format!("Discard all unstaged changes to {path}?"),
+                    &["checkout", "--", path],
+                )
+            });
+        }
+    }
+    ui.separator();
+    if ui.button("Open file").clicked() {
+        acts.push(Action::OpenFile(path.to_string()));
+    }
+    if ui.button("Copy path").clicked() {
+        ui.ctx().copy_text(path.to_string());
+    }
+}

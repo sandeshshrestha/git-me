@@ -1,0 +1,913 @@
+mod details;
+mod dialogs;
+mod diff_view;
+mod history;
+mod icons;
+mod palette;
+mod sidebar;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText};
+use notify::Watcher;
+
+use crate::git::{self, CommitDetail, Diff, DiffTarget, RefKind, RepoState, Snapshot};
+use crate::launch;
+use crate::scan;
+use crate::settings::{Hidden, Settings, Theme};
+use crate::worker::{Msg, Worker};
+
+const PAGE: usize = 2000;
+
+#[derive(Clone, PartialEq, Eq)]
+enum Selection {
+    Wip,
+    Commit(String),
+}
+
+enum Action {
+    Git(Vec<String>),
+    Confirm(String, Vec<String>),
+    Dialog(Dialog),
+    Select(Selection),
+    Jump(String),
+    Diff(DiffTarget),
+    CloseDiff,
+    Commit,
+    PrefillAmend,
+    Push(String),
+    LoadMore,
+    Refresh,
+    OpenFile(String),
+    OpenRepo(PathBuf),
+    PickRepo,
+    InitRepo,
+    CloseRepo,
+    Clone(String, PathBuf),
+    Terminal,
+    VsCode,
+    Palette,
+    Theme(Theme),
+    ToggleLocal(String),
+    ToggleRemote(String),
+}
+
+enum Dialog {
+    Confirm { text: String, args: Vec<String> },
+    Branch { at: String, name: String, checkout: bool },
+    Tag { at: String, name: String },
+    Stash { message: String },
+    Clone { url: String, parent: String },
+}
+
+struct Repo {
+    path: PathBuf,
+    git_dir: PathBuf,
+    name: String,
+    snap: Snapshot,
+    refs_at: HashMap<String, Vec<usize>>,
+    generation: u64,
+    loading: bool,
+    limit: usize,
+    selection: Selection,
+    detail: Option<CommitDetail>,
+    diff: Option<(DiffTarget, Option<Result<Diff, String>>)>,
+    message: String,
+    amend: bool,
+    committing: bool,
+    hidden: Hidden,
+    scroll_to: Option<usize>,
+    scroll_y: f32,
+    view_h: f32,
+    dirty: Arc<AtomicBool>,
+    _watcher: Option<notify::RecommendedWatcher>,
+}
+
+impl Repo {
+    fn wip_rows(&self) -> usize {
+        usize::from(!self.snap.status.is_empty())
+    }
+
+    fn set_snapshot(&mut self, snap: Snapshot) {
+        self.refs_at.clear();
+        for (i, r) in snap.refs.iter().enumerate() {
+            self.refs_at.entry(r.target.clone()).or_default().push(i);
+        }
+        self.snap = snap;
+    }
+}
+
+struct Palette {
+    query: String,
+    selected: usize,
+}
+
+pub struct GitMe {
+    settings: Settings,
+    worker: Worker,
+    repo: Option<Repo>,
+    dialog: Option<Dialog>,
+    palette: Option<Palette>,
+    found: Option<Vec<PathBuf>>,
+    scanning: bool,
+    error: Option<String>,
+    busy: Option<String>,
+    git_version: Option<String>,
+    focused: bool,
+}
+
+fn git_action(args: &[&str]) -> Action {
+    Action::Git(args.iter().map(|s| s.to_string()).collect())
+}
+
+fn confirm(text: impl Into<String>, args: &[&str]) -> Action {
+    Action::Confirm(text.into(), args.iter().map(|s| s.to_string()).collect())
+}
+
+fn hint(resp: egui::Response, title: &str, text: &str, command: Option<&str>) -> egui::Response {
+    resp.on_hover_ui(|ui| {
+        ui.set_max_width(320.0);
+        ui.label(RichText::new(title).strong());
+        ui.label(text);
+        if let Some(command) = command {
+            ui.add_space(2.0);
+            ui.label(RichText::new(command).monospace().weak());
+        }
+    })
+}
+
+fn short(hash: &str) -> &str {
+    hash.get(..7).unwrap_or(hash)
+}
+
+fn apply_theme(ctx: &egui::Context, theme: Theme) {
+    ctx.set_theme(match theme {
+        Theme::System => egui::ThemePreference::System,
+        Theme::Light => egui::ThemePreference::Light,
+        Theme::Dark => egui::ThemePreference::Dark,
+    });
+}
+
+fn watch(ctx: &egui::Context, git_dir: &Path, dirty: Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
+    let ctx = ctx.clone();
+    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        let Ok(event) = res else { return };
+        let only_locks = event.paths.iter().all(|p| p.extension().is_some_and(|e| e == "lock"));
+        if !event.kind.is_access() && !only_locks {
+            dirty.store(true, Ordering::Relaxed);
+            ctx.request_repaint_after(Duration::from_millis(300));
+        }
+    })
+    .ok()?;
+    watcher.watch(git_dir, notify::RecursiveMode::NonRecursive).ok()?;
+    let _ = watcher.watch(&git_dir.join("refs"), notify::RecursiveMode::Recursive);
+    Some(watcher)
+}
+
+fn push_args(snap: &git::Snapshot, branch: &str) -> Result<Vec<String>, String> {
+    let local = snap.refs.iter().find(|r| r.kind == RefKind::Local && r.name == branch);
+    if let Some(upstream) = local.and_then(|r| r.upstream.as_deref()) {
+        if snap.branch.as_deref() == Some(branch) {
+            return Ok(vec!["push".into()]);
+        }
+        let remote = upstream.split('/').next().unwrap_or("origin");
+        return Ok(vec!["push".into(), remote.into(), branch.into()]);
+    }
+    let remote = snap
+        .remotes
+        .iter()
+        .find(|r| *r == "origin")
+        .or(snap.remotes.first())
+        .ok_or("This repository has no remote to push to.")?;
+    Ok(vec!["push".into(), "-u".into(), remote.clone(), branch.into()])
+}
+
+impl GitMe {
+    pub fn new(cc: &eframe::CreationContext) -> Self {
+        let settings = Settings::load();
+        apply_theme(&cc.egui_ctx, settings.theme);
+        let mut app = Self {
+            worker: Worker::new(cc.egui_ctx.clone()),
+            git_version: git::version(),
+            settings,
+            repo: None,
+            dialog: None,
+            palette: None,
+            found: None,
+            scanning: false,
+            error: None,
+            busy: None,
+            focused: true,
+        };
+        if let Some(last) = app.settings.last.clone().filter(|p| p.exists()) {
+            app.open(&cc.egui_ctx, last);
+        }
+        app
+    }
+
+    fn open(&mut self, ctx: &egui::Context, path: PathBuf) {
+        let (root, git_dir) = match git::locate(&path) {
+            Ok(found) => found,
+            Err(e) => {
+                self.error = Some(e);
+                return;
+            }
+        };
+        let dirty = Arc::new(AtomicBool::new(false));
+        let name = root
+            .file_name()
+            .map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned());
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!("{name} - GitMe")));
+        self.settings.add_recent(root.clone());
+        self.settings.last = Some(root.clone());
+        self.settings.save();
+        let hidden = self.settings.hidden.get(&root).cloned().unwrap_or_default();
+        self.repo = Some(Repo {
+            hidden,
+            _watcher: watch(ctx, &git_dir, dirty.clone()),
+            path: root,
+            git_dir,
+            name,
+            snap: Snapshot::default(),
+            refs_at: HashMap::new(),
+            generation: 0,
+            loading: false,
+            limit: PAGE,
+            selection: Selection::Wip,
+            detail: None,
+            diff: None,
+            message: String::new(),
+            amend: false,
+            committing: false,
+            scroll_to: None,
+            scroll_y: 0.0,
+            view_h: 0.0,
+            dirty,
+        });
+        self.error = None;
+        self.refresh();
+    }
+
+    fn refresh(&mut self) {
+        let Some(repo) = &mut self.repo else { return };
+        repo.generation += 1;
+        repo.loading = true;
+        let (generation, path, git_dir, limit, hidden) = (
+            repo.generation,
+            repo.path.clone(),
+            repo.git_dir.clone(),
+            repo.limit,
+            repo.hidden.clone(),
+        );
+        self.worker
+            .spawn(move || Msg::Snapshot(generation, git::load(&path, &git_dir, limit, &hidden)));
+    }
+
+    fn git(&mut self, args: Vec<String>) {
+        let Some(repo) = &self.repo else { return };
+        if self.busy.is_some() {
+            return;
+        }
+        let label = format!("git {}", args.join(" "));
+        self.busy = Some(label.lines().next().unwrap_or_default().chars().take(80).collect());
+        let path = repo.path.clone();
+        self.worker.spawn(move || Msg::Done(git::run(&path, &args).map(|_| ())));
+    }
+
+    fn select(&mut self, selection: Selection) {
+        let Some(repo) = &mut self.repo else { return };
+        if repo.selection == selection && repo.diff.is_none() {
+            return;
+        }
+        repo.selection = selection.clone();
+        repo.diff = None;
+        if let Selection::Commit(hash) = selection {
+            if repo.detail.as_ref().is_some_and(|d| d.hash == hash) {
+                return;
+            }
+            repo.detail = None;
+            let path = repo.path.clone();
+            self.worker.spawn(move || {
+                let detail = git::detail(&path, &hash);
+                Msg::Detail(hash, detail)
+            });
+        }
+    }
+
+    fn receive(&mut self, ctx: &egui::Context) {
+        while let Some(msg) = self.worker.try_recv() {
+            match msg {
+                Msg::Snapshot(generation, result) => {
+                    let Some(repo) = &mut self.repo else { continue };
+                    if generation != repo.generation {
+                        continue;
+                    }
+                    repo.loading = false;
+                    match result {
+                        Ok(snap) => repo.set_snapshot(snap),
+                        Err(e) => self.error = Some(e),
+                    }
+                }
+                Msg::Detail(hash, result) => {
+                    let Some(repo) = &mut self.repo else { continue };
+                    if repo.selection != Selection::Commit(hash) {
+                        continue;
+                    }
+                    match result {
+                        Ok(detail) => repo.detail = Some(detail),
+                        Err(e) => self.error = Some(e),
+                    }
+                }
+                Msg::Diff(target, result) => {
+                    if let Some(repo) = &mut self.repo
+                        && let Some((open, diff)) = &mut repo.diff
+                        && *open == target
+                    {
+                        *diff = Some(result);
+                    }
+                }
+                Msg::Done(result) => {
+                    self.busy = None;
+                    if let Some(repo) = &mut self.repo {
+                        let committed = std::mem::take(&mut repo.committing);
+                        if committed && result.is_ok() {
+                            repo.message.clear();
+                            repo.amend = false;
+                        }
+                        if matches!(repo.diff, Some((DiffTarget::Staged(_) | DiffTarget::Unstaged(_), _))) {
+                            repo.diff = None;
+                        }
+                    }
+                    if let Err(e) = result {
+                        self.error = Some(e);
+                    }
+                    self.refresh();
+                }
+                Msg::Cloned(result) => {
+                    self.busy = None;
+                    match result {
+                        Ok(path) => self.open(ctx, path),
+                        Err(e) => self.error = Some(e),
+                    }
+                }
+                Msg::Scanned(found) => {
+                    self.scanning = false;
+                    self.found = Some(found);
+                }
+            }
+        }
+    }
+
+    fn auto_refresh(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        let gained_focus = focused && !self.focused;
+        self.focused = focused;
+        let Some(repo) = &self.repo else { return };
+        let dirty = repo.dirty.load(Ordering::Relaxed);
+        if (gained_focus || dirty) && !repo.loading && self.busy.is_none() {
+            repo.dirty.store(false, Ordering::Relaxed);
+            self.refresh();
+        }
+    }
+
+    fn shortcuts(&mut self, ctx: &egui::Context, acts: &mut Vec<Action>) {
+        let command = |key| KeyboardShortcut::new(Modifiers::COMMAND, key);
+        ctx.input_mut(|i| {
+            if i.consume_shortcut(&command(Key::P)) {
+                acts.push(Action::Palette);
+            }
+            if i.consume_shortcut(&command(Key::T)) {
+                acts.push(Action::Terminal);
+            }
+            if i.consume_shortcut(&command(Key::O)) {
+                acts.push(Action::VsCode);
+            }
+            if i.consume_key(Modifiers::NONE, Key::F5) || i.consume_shortcut(&command(Key::R)) {
+                acts.push(Action::Refresh);
+            }
+        });
+        let modal_open = self.dialog.is_some() || self.palette.is_some();
+        if !modal_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            acts.push(Action::CloseDiff);
+        }
+    }
+
+    fn apply(&mut self, ctx: &egui::Context, action: Action) {
+        match action {
+            Action::Git(args) => self.git(args),
+            Action::Confirm(text, args) => self.dialog = Some(Dialog::Confirm { text, args }),
+            Action::Dialog(dialog) => self.dialog = Some(dialog),
+            Action::Select(selection) => self.select(selection),
+            Action::Jump(hash) => {
+                if let Some(repo) = &mut self.repo
+                    && let Some(i) = repo.snap.commits.iter().position(|c| c.hash == hash)
+                {
+                    repo.scroll_to = Some(i + repo.wip_rows());
+                }
+                self.select(Selection::Commit(hash));
+            }
+            Action::Diff(target) => {
+                let Some(repo) = &mut self.repo else { return };
+                repo.diff = Some((target.clone(), None));
+                let path = repo.path.clone();
+                self.worker.spawn(move || {
+                    let diff = git::diff(&path, &target);
+                    Msg::Diff(target, diff)
+                });
+            }
+            Action::CloseDiff => {
+                if let Some(repo) = &mut self.repo {
+                    repo.diff = None;
+                }
+            }
+            Action::Commit => {
+                let Some(repo) = &mut self.repo else { return };
+                let mut args = vec!["commit".to_string()];
+                if repo.amend {
+                    args.push("--amend".into());
+                }
+                args.push("-m".into());
+                args.push(repo.message.trim().to_string());
+                repo.committing = true;
+                self.git(args);
+            }
+            Action::PrefillAmend => {
+                let Some(repo) = &mut self.repo else { return };
+                if let Ok(message) = git::run(&repo.path, &["log", "-1", "--format=%B"]) {
+                    repo.message = message.trim_end().to_string();
+                }
+            }
+            Action::Push(branch) => {
+                let Some(repo) = &self.repo else { return };
+                match push_args(&repo.snap, &branch) {
+                    Ok(args) => self.git(args),
+                    Err(e) => self.error = Some(e),
+                }
+            }
+            Action::LoadMore => {
+                if let Some(repo) = &mut self.repo {
+                    repo.limit += PAGE;
+                }
+                self.refresh();
+            }
+            Action::Refresh => self.refresh(),
+            Action::OpenFile(file) => {
+                let Some(repo) = &self.repo else { return };
+                if let Err(e) = launch::open_file(&repo.path.join(file)) {
+                    self.error = Some(e);
+                }
+            }
+            Action::OpenRepo(path) => self.open(ctx, path),
+            Action::PickRepo => {
+                if let Some(path) = rfd::FileDialog::new().set_title("Open repository").pick_folder() {
+                    self.open(ctx, path);
+                }
+            }
+            Action::InitRepo => {
+                let Some(path) = rfd::FileDialog::new().set_title("New repository").pick_folder() else {
+                    return;
+                };
+                match git::run(&path, &["init"]) {
+                    Ok(_) => self.open(ctx, path),
+                    Err(e) => self.error = Some(e),
+                }
+            }
+            Action::CloseRepo => {
+                self.repo = None;
+                self.settings.last = None;
+                self.settings.save();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Title("GitMe".into()));
+            }
+            Action::Clone(url, dest) => {
+                if self.busy.is_some() {
+                    return;
+                }
+                self.busy = Some(format!("Cloning {url}"));
+                self.worker.spawn(move || {
+                    let parent = dest.parent().map(Path::to_path_buf).unwrap_or_default();
+                    let result = git::run(
+                        &parent,
+                        &["clone".as_ref(), "--".as_ref(), url.as_ref(), dest.as_os_str()],
+                    );
+                    Msg::Cloned(result.map(|_| dest))
+                });
+            }
+            Action::Terminal => {
+                if let Some(repo) = &self.repo
+                    && let Err(e) = launch::terminal(&repo.path)
+                {
+                    self.error = Some(e);
+                }
+            }
+            Action::VsCode => {
+                if let Some(repo) = &self.repo
+                    && let Err(e) = launch::vscode(&repo.path)
+                {
+                    self.error = Some(e);
+                }
+            }
+            Action::Palette => {
+                self.palette = Some(Palette {
+                    query: String::new(),
+                    selected: 0,
+                });
+                if self.found.is_none() && !self.scanning {
+                    self.scanning = true;
+                    self.worker.spawn(|| Msg::Scanned(scan::find_repos()));
+                }
+            }
+            Action::Theme(theme) => {
+                self.settings.theme = theme;
+                self.settings.save();
+                apply_theme(ctx, theme);
+            }
+            Action::ToggleLocal(name) => self.toggle_hidden(|h| &mut h.local, name),
+            Action::ToggleRemote(name) => self.toggle_hidden(|h| &mut h.remote, name),
+        }
+    }
+
+    fn toggle_hidden(&mut self, list: impl Fn(&mut Hidden) -> &mut Vec<String>, name: String) {
+        let Some(repo) = &mut self.repo else { return };
+        let names = list(&mut repo.hidden);
+        if let Some(i) = names.iter().position(|n| *n == name) {
+            names.remove(i);
+        } else {
+            names.push(name);
+        }
+        if repo.hidden.is_empty() {
+            self.settings.hidden.remove(&repo.path);
+        } else {
+            self.settings.hidden.insert(repo.path.clone(), repo.hidden.clone());
+        }
+        self.settings.save();
+        self.refresh();
+    }
+
+    fn toolbar(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
+        egui::Panel::top("toolbar")
+            .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 6)))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let title = self.repo.as_ref().map_or("GitMe", |r| r.name.as_str());
+                    let menu = ui.menu_button(RichText::new(title).strong().size(14.0), |ui| self.repo_menu(ui, acts));
+                    hint(menu.response, "Repository", "Open, find, clone or create a repository, switch to a recent one, or change the theme.", None);
+                    let Some(repo) = &self.repo else { return };
+                    let snap = &repo.snap;
+                    let idle = self.busy.is_none();
+                    ui.separator();
+                    let upstream = snap.branch.as_ref().and_then(|b| {
+                        snap.refs.iter().find(|r| r.kind == RefKind::Local && &r.name == b)
+                    });
+                    match &snap.branch {
+                        Some(branch) => {
+                            let resp = ui.label(RichText::new(branch).strong());
+                            let (ahead, behind) = upstream.map_or((0, 0), |r| sidebar::ahead_behind(&r.track));
+                            sidebar::track(ui, ahead, behind);
+                            let text = match upstream.and_then(|r| r.upstream.as_deref()) {
+                                Some(up) => format!(
+                                    "Tracking {up}\n{ahead} commit(s) to push, {behind} commit(s) to pull"
+                                ),
+                                None => "This branch has no upstream yet. Push it to publish it.".into(),
+                            };
+                            hint(resp, "Current branch", &text, None);
+                        }
+                        None => {
+                            let resp = ui.label(RichText::new("detached HEAD").italics());
+                            hint(resp, "Not on a branch", "Create a branch here to keep new commits.", None);
+                        }
+                    }
+                    ui.separator();
+                    let branch = snap.branch.as_deref().unwrap_or("HEAD");
+                    ui.add_enabled_ui(idle, |ui| {
+                        let fetch = hint(
+                            ui.button("Fetch"),
+                            "Fetch",
+                            "Download new commits, branches and tags from every remote.\nYour files and branches are not changed.",
+                            Some("git fetch --all --prune"),
+                        );
+                        if fetch.clicked() {
+                            acts.push(git_action(&["fetch", "--all", "--prune"]));
+                        }
+                        let pull = hint(
+                            ui.button("Pull"),
+                            "Pull",
+                            &format!("Fetch the upstream of {branch} and merge its new commits into your working copy."),
+                            Some("git pull"),
+                        );
+                        if pull.clicked() {
+                            acts.push(git_action(&["pull"]));
+                        }
+                        let push_text = match upstream.and_then(|r| r.upstream.as_deref()) {
+                            Some(up) => format!("Upload your commits on {branch} to {up}."),
+                            None => format!("Publish {branch} to the remote and set it as the upstream."),
+                        };
+                        let push = hint(
+                            ui.add_enabled(snap.branch.is_some(), egui::Button::new("Push")),
+                            "Push",
+                            &push_text,
+                            Some("git push"),
+                        )
+                        .on_disabled_hover_text("Check out a branch to push.");
+                        if push.clicked()
+                            && let Some(branch) = &snap.branch
+                        {
+                            acts.push(Action::Push(branch.clone()));
+                        }
+                        ui.separator();
+                        let new_branch = hint(
+                            ui.button("Branch"),
+                            "New branch",
+                            "Create a branch from the current commit and check it out.",
+                            Some("git switch -c <name>"),
+                        );
+                        if new_branch.clicked() {
+                            acts.push(Action::Dialog(Dialog::Branch {
+                                at: "HEAD".into(),
+                                name: String::new(),
+                                checkout: true,
+                            }));
+                        }
+                        let stash = hint(
+                            ui.button("Stash"),
+                            "Stash",
+                            "Save all uncommitted changes, including new files, and clean the working tree.\nBring them back later with Pop.",
+                            Some("git stash push --include-untracked"),
+                        );
+                        if stash.clicked() {
+                            acts.push(Action::Dialog(Dialog::Stash { message: String::new() }));
+                        }
+                        let pop = hint(
+                            ui.add_enabled(!snap.stashes.is_empty(), egui::Button::new("Pop")),
+                            "Pop",
+                            "Restore the most recent stash and remove it from the stash list.",
+                            Some("git stash pop"),
+                        )
+                        .on_disabled_hover_text("There are no stashes to restore.");
+                        if pop.clicked() {
+                            acts.push(git_action(&["stash", "pop"]));
+                        }
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let refresh = hint(
+                            ui.button("Refresh"),
+                            "Refresh  (F5)",
+                            "Reload branches, history and file status.\nGitMe also refreshes on its own when the repository changes.",
+                            None,
+                        );
+                        if refresh.clicked() {
+                            acts.push(Action::Refresh);
+                        }
+                        ui.separator();
+                        let code = hint(ui.button("VS Code"), "VS Code  (Ctrl+O)", "Open this repository in VS Code.", None);
+                        if code.clicked() {
+                            acts.push(Action::VsCode);
+                        }
+                        let terminal = hint(
+                            ui.button("Terminal"),
+                            "Terminal  (Ctrl+T)",
+                            "Open a terminal in the repository folder.",
+                            None,
+                        );
+                        if terminal.clicked() {
+                            acts.push(Action::Terminal);
+                        }
+                        if let Some(busy) = &self.busy {
+                            ui.separator();
+                            ui.weak(busy);
+                            ui.spinner();
+                        } else if repo.loading {
+                            ui.spinner();
+                        }
+                    });
+                });
+            });
+    }
+
+    fn repo_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
+        if ui.button("Open repository…").clicked() {
+            acts.push(Action::PickRepo);
+        }
+        if ui.button("Find repository…    Ctrl+P").clicked() {
+            acts.push(Action::Palette);
+        }
+        if ui.button("Clone repository…").clicked() {
+            acts.push(Action::Dialog(Dialog::Clone {
+                url: String::new(),
+                parent: String::new(),
+            }));
+        }
+        if ui.button("New repository…").clicked() {
+            acts.push(Action::InitRepo);
+        }
+        if !self.settings.recent.is_empty() {
+            ui.separator();
+            for path in self.settings.recent.iter().take(10) {
+                let name = path
+                    .file_name()
+                    .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+                if ui.button(name).on_hover_text(path.display().to_string()).clicked() {
+                    acts.push(Action::OpenRepo(path.clone()));
+                }
+            }
+        }
+        ui.separator();
+        ui.menu_button("Theme", |ui| {
+            for (theme, label) in [
+                (Theme::System, "System"),
+                (Theme::Light, "Light"),
+                (Theme::Dark, "Dark"),
+            ] {
+                if ui.radio(self.settings.theme == theme, label).clicked() {
+                    acts.push(Action::Theme(theme));
+                }
+            }
+        });
+        if self.repo.is_some() && ui.button("Close repository").clicked() {
+            acts.push(Action::CloseRepo);
+        }
+    }
+
+    fn status_bar(&self, ui: &mut egui::Ui) {
+        egui::Panel::bottom("status").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                if let Some(repo) = &self.repo {
+                    let home = dirs::home_dir().and_then(|home| repo.path.strip_prefix(home).ok());
+                    match home {
+                        Some(rest) => ui.weak(format!("~/{}", rest.display())),
+                        None => ui.weak(repo.path.display().to_string()),
+                    };
+                    let more = if repo.snap.more { "+" } else { "" };
+                    ui.weak(format!("{}{more} commits", repo.snap.commits.len()));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(self.git_version.as_deref().unwrap_or("git not found"));
+                });
+            });
+        });
+    }
+
+    fn error_bar(&mut self, ui: &mut egui::Ui) {
+        let Some(error) = &self.error else { return };
+        let mut dismiss = false;
+        let fill = if ui.visuals().dark_mode {
+            egui::Color32::from_rgb(90, 30, 30)
+        } else {
+            egui::Color32::from_rgb(255, 225, 225)
+        };
+        egui::Panel::bottom("error")
+            .frame(egui::Frame::new().fill(fill).inner_margin(8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button("Dismiss").clicked() {
+                        dismiss = true;
+                    }
+                    egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(error).monospace()).selectable(true));
+                    });
+                });
+            });
+        if dismiss {
+            self.error = None;
+        }
+    }
+
+    fn state_banner(ui: &mut egui::Ui, state: RepoState, acts: &mut Vec<Action>) {
+        let (what, cont, abort): (&str, &[&str], &[&str]) = match state {
+            RepoState::Clean => return,
+            RepoState::Merging => ("Merge", &["commit", "--no-edit"], &["merge", "--abort"]),
+            RepoState::Rebasing => ("Rebase", &["rebase", "--continue"], &["rebase", "--abort"]),
+            RepoState::CherryPicking => (
+                "Cherry-pick",
+                &["cherry-pick", "--continue"],
+                &["cherry-pick", "--abort"],
+            ),
+            RepoState::Reverting => ("Revert", &["revert", "--continue"], &["revert", "--abort"]),
+        };
+        let fill = if ui.visuals().dark_mode {
+            egui::Color32::from_rgb(80, 62, 20)
+        } else {
+            egui::Color32::from_rgb(255, 240, 200)
+        };
+        egui::Panel::top("state")
+            .frame(egui::Frame::new().fill(fill).inner_margin(8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{what} in progress.")).strong());
+                    ui.label("Resolve conflicts, stage the files, then continue.");
+                    if ui.button("Continue").clicked() {
+                        acts.push(git_action(cont));
+                    }
+                    if ui.button("Abort").clicked() {
+                        acts.push(confirm(format!("Abort the {}?", what.to_lowercase()), abort));
+                    }
+                });
+            });
+    }
+
+    fn welcome(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(ui.available_height() * 0.12);
+                ui.label(RichText::new("GitMe").size(32.0).strong());
+                ui.weak("Free, open source Git client");
+                ui.add_space(8.0);
+                if self.git_version.is_none() {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        "Git was not found. Install it from https://git-scm.com and restart GitMe.",
+                    );
+                }
+                ui.add_space(16.0);
+                let size = egui::vec2(220.0, 30.0);
+                if ui.add_sized(size, egui::Button::new("Open repository…")).clicked() {
+                    acts.push(Action::PickRepo);
+                }
+                if ui
+                    .add_sized(size, egui::Button::new("Find repository…  (Ctrl+P)"))
+                    .clicked()
+                {
+                    acts.push(Action::Palette);
+                }
+                if ui.add_sized(size, egui::Button::new("Clone repository…")).clicked() {
+                    acts.push(Action::Dialog(Dialog::Clone {
+                        url: String::new(),
+                        parent: String::new(),
+                    }));
+                }
+                if ui.add_sized(size, egui::Button::new("New repository…")).clicked() {
+                    acts.push(Action::InitRepo);
+                }
+                if !self.settings.recent.is_empty() {
+                    ui.add_space(24.0);
+                    ui.label(RichText::new("Recent").strong());
+                    ui.add_space(4.0);
+                    for path in &self.settings.recent {
+                        let name = path
+                            .file_name()
+                            .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+                        if ui.link(name).on_hover_text(path.display().to_string()).clicked() {
+                            acts.push(Action::OpenRepo(path.clone()));
+                        }
+                    }
+                }
+            });
+        });
+    }
+}
+
+impl eframe::App for GitMe {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.receive(&ctx);
+        self.auto_refresh(&ctx);
+
+        let mut acts = Vec::new();
+        self.shortcuts(&ctx, &mut acts);
+        self.toolbar(ui, &mut acts);
+        self.status_bar(ui);
+        self.error_bar(ui);
+
+        let busy = self.busy.is_some();
+        if let Some(repo) = &mut self.repo {
+            Self::state_banner(ui, repo.snap.state, &mut acts);
+            egui::Panel::left("sidebar")
+                .resizable(true)
+                .default_size(220.0)
+                .show(ui, |ui| sidebar::show(ui, repo, &mut acts));
+            egui::Panel::right("details")
+                .resizable(true)
+                .default_size(340.0)
+                .min_size(260.0)
+                .show(ui, |ui| details::show(ui, repo, busy, &mut acts));
+            egui::CentralPanel::default()
+                .frame(egui::Frame::central_panel(ui.style()).inner_margin(0))
+                .show(ui, |ui| {
+                    if repo.diff.is_some() {
+                        diff_view::show(ui, repo, &mut acts);
+                    } else {
+                        history::show(ui, repo, &mut acts);
+                    }
+                });
+        } else {
+            self.welcome(ui, &mut acts);
+        }
+
+        dialogs::show(&ctx, &mut self.dialog, &mut acts);
+        palette::show(
+            &ctx,
+            &mut self.palette,
+            &self.settings.recent,
+            self.found.as_deref(),
+            &mut acts,
+        );
+
+        for action in acts {
+            self.apply(&ctx, action);
+        }
+    }
+}
