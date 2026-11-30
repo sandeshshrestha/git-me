@@ -57,13 +57,22 @@ every month. GitMe is a single native binary written in Rust:
 
 ## Installation
 
-GitMe needs **Git 2.31 or newer** installed. Download the file for your system from the
-[latest release](../../releases/latest).
+GitMe needs **Git 2.31 or newer**. These links always point to the latest release
+(all files and checksums are on the [releases page](../../releases/latest)):
+
+| System | Download |
+| --- | --- |
+| Windows 10 / 11 (64-bit) | [GitMe-windows-x64.exe](../../releases/latest/download/GitMe-windows-x64.exe) |
+| macOS 11+ (Apple Silicon and Intel) | [GitMe-macos-universal.dmg](../../releases/latest/download/GitMe-macos-universal.dmg) |
+| Debian, Ubuntu, Mint, Pop!_OS | [x86_64 .deb](../../releases/latest/download/GitMe-linux-x86_64.deb) · [ARM64 .deb](../../releases/latest/download/GitMe-linux-aarch64.deb) |
+| Fedora, RHEL, openSUSE | [x86_64 .rpm](../../releases/latest/download/GitMe-linux-x86_64.rpm) · [ARM64 .rpm](../../releases/latest/download/GitMe-linux-aarch64.rpm) |
+| Any Linux distribution | [x86_64 AppImage](../../releases/latest/download/GitMe-linux-x86_64.AppImage) · [ARM64 AppImage](../../releases/latest/download/GitMe-linux-aarch64.AppImage) |
+| Arch and others | [x86_64 .tar.gz](../../releases/latest/download/GitMe-linux-x86_64.tar.gz) · [ARM64 .tar.gz](../../releases/latest/download/GitMe-linux-aarch64.tar.gz) |
 
 ### Windows
 
 1. Install Git for Windows from [git-scm.com](https://git-scm.com/download/win) if you don't have it.
-2. Download `GitMe-windows-x64.exe`.
+2. Download [GitMe-windows-x64.exe](../../releases/latest/download/GitMe-windows-x64.exe).
 3. Run it. There is nothing to install; put the file wherever you like.
 
 Windows SmartScreen may warn about an unrecognized app because the release is not code-signed.
@@ -72,7 +81,7 @@ Click **More info → Run anyway**.
 ### macOS
 
 1. Install Git if you don't have it: run `xcode-select --install` in Terminal, or `brew install git`.
-2. Download `GitMe-macos-universal.dmg` (works on Apple Silicon and Intel Macs).
+2. Download [GitMe-macos-universal.dmg](../../releases/latest/download/GitMe-macos-universal.dmg).
 3. Open it and drag **GitMe** into **Applications**.
 
 The app is not notarized by Apple, so the first launch is blocked. Either right-click GitMe in
@@ -84,31 +93,52 @@ xattr -dr com.apple.quarantine /Applications/GitMe.app
 
 ### Linux
 
-Install Git with your package manager (`sudo apt install git`, `sudo dnf install git`,
-`sudo pacman -S git`), then pick one of these:
+Install Git with your package manager if you don't have it, then pick the package for your system.
+Replace `x86_64` with `aarch64` on ARM machines.
 
-**AppImage (any distribution)**
+**Debian, Ubuntu, Mint, Pop!_OS**
+
+```sh
+sudo apt install ./GitMe-linux-x86_64.deb
+```
+
+**Fedora, RHEL**
+
+```sh
+sudo dnf install ./GitMe-linux-x86_64.rpm
+```
+
+**openSUSE**
+
+```sh
+sudo zypper install ./GitMe-linux-x86_64.rpm
+```
+
+**Any distribution (AppImage)**
 
 ```sh
 chmod +x GitMe-linux-x86_64.AppImage
 ./GitMe-linux-x86_64.AppImage
 ```
 
-**Debian, Ubuntu, Mint, Pop!_OS**
-
-```sh
-sudo apt install ./gitme_0.1.0_amd64.deb
-```
-
-**Archive**
+**Arch and others (archive)**
 
 ```sh
 tar xzf GitMe-linux-x86_64.tar.gz
-./gitme
+./GitMe-linux-x86_64/gitme
 ```
 
-File dialogs use the XDG desktop portal, which every major desktop ships. On a minimal window
-manager, install `xdg-desktop-portal` and a backend such as `xdg-desktop-portal-gtk`.
+The `.deb` and `.rpm` packages add GitMe to your applications menu. File dialogs use the XDG desktop
+portal, which every major desktop ships. On a minimal window manager, install `xdg-desktop-portal` and a
+backend such as `xdg-desktop-portal-gtk`.
+
+### Verifying downloads
+
+Every release includes a `SHA256SUMS` file. On Linux or macOS:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
 
 ## Usage
 
@@ -156,6 +186,22 @@ cargo build --release
 ```
 
 The binary is `target/release/gitme` (`gitme.exe` on Windows).
+
+## Releasing
+
+1. Update `version` in `Cargo.toml` and commit.
+2. Tag the commit and push the tag:
+
+   ```sh
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+The [release workflow](.github/workflows/release.yml) builds every package on Windows, macOS and
+Linux runners and publishes them, with checksums, as a GitHub release.
+
+The website in [`site/`](site/) is published by the [website workflow](.github/workflows/pages.yml)
+on every push to `main`. Turn it on once under **Settings → Pages → Source: GitHub Actions**.
 
 ## Roadmap
 
