@@ -142,6 +142,13 @@ fn hint(resp: egui::Response, title: &str, text: &str, command: Option<&str>) ->
     })
 }
 
+fn tilde(path: &Path) -> String {
+    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
 fn short(hash: &str) -> &str {
     hash.get(..7).unwrap_or(hash)
 }
@@ -740,11 +747,7 @@ impl GitMe {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 if let Some(repo) = &self.repo {
-                    let home = dirs::home_dir().and_then(|home| repo.path.strip_prefix(home).ok());
-                    match home {
-                        Some(rest) => ui.weak(format!("~/{}", rest.display())),
-                        None => ui.weak(repo.path.display().to_string()),
-                    };
+                    ui.weak(tilde(&repo.path));
                     let more = if repo.snap.more { "+" } else { "" };
                     ui.weak(format!("{}{more} commits", repo.snap.commits.len()));
                 }

@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Align2, Key, Modifiers, RichText, Sense, vec2};
 
-use super::{Action, Palette};
+use super::{Action, Palette, tilde};
 
 fn matches(path: &Path, terms: &[String]) -> bool {
-    let text = path.to_string_lossy().to_lowercase();
+    let text = tilde(path).to_lowercase();
     terms.iter().all(|t| text.contains(t.as_str()))
 }
 
@@ -29,7 +29,8 @@ pub fn show(
         }
     }
     let shown = items.len().min(12);
-    state.selected = state.selected.min(shown.saturating_sub(1));
+    let browse = shown;
+    state.selected = state.selected.min(browse);
 
     let (up, down, enter) = ctx.input_mut(|i| {
         (
@@ -41,12 +42,13 @@ pub fn show(
     if up {
         state.selected = state.selected.saturating_sub(1);
     }
-    if down && state.selected + 1 < shown {
+    if down && state.selected < browse {
         state.selected += 1;
     }
-    let mut chosen = enter
-        .then(|| items.get(state.selected).map(|(p, _)| (*p).clone()))
-        .flatten();
+    let mut chosen = enter.then(|| match items.get(state.selected) {
+        Some((path, _)) if state.selected < browse => Action::OpenRepo((*path).clone()),
+        _ => Action::PickRepo,
+    });
 
     let id = egui::Id::unique("palette");
     let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, 80.0));
@@ -71,7 +73,7 @@ pub fn show(
                 .horizontal(|ui| {
                     ui.set_min_width(ui.available_width());
                     let mut title = RichText::new(name).strong();
-                    let mut location = RichText::new(path.display().to_string()).size(12.0);
+                    let mut location = RichText::new(tilde(path)).size(12.0);
                     if selected {
                         title = title.color(ui.visuals().selection.stroke.color);
                         location = location.color(ui.visuals().selection.stroke.color);
@@ -99,8 +101,34 @@ pub fn show(
                 state.selected = i;
             }
             if resp.clicked() {
-                chosen = Some((*path).clone());
+                chosen = Some(Action::OpenRepo((*path).clone()));
             }
+        }
+        let selected = state.selected == browse;
+        let resp = ui
+            .horizontal(|ui| {
+                ui.set_min_width(ui.available_width());
+                let mut text = RichText::new("Browse for a folder…");
+                if selected {
+                    text = text.color(ui.visuals().selection.stroke.color);
+                }
+                ui.label(text);
+                ui.weak("for repositories outside your home folder or deeper than 4 levels");
+            })
+            .response
+            .interact(Sense::click());
+        if selected {
+            ui.painter().rect_filled(
+                resp.rect.expand(3.0),
+                3.0,
+                ui.visuals().selection.bg_fill.gamma_multiply(0.5),
+            );
+        }
+        if resp.hovered() {
+            state.selected = browse;
+        }
+        if resp.clicked() {
+            chosen = Some(Action::PickRepo);
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -115,8 +143,8 @@ pub fn show(
         });
     });
 
-    if let Some(path) = chosen {
-        acts.push(Action::OpenRepo(path));
+    if let Some(action) = chosen {
+        acts.push(action);
         *palette = None;
     } else if resp.should_close() {
         *palette = None;

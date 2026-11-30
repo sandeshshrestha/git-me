@@ -119,7 +119,7 @@ Open a repository from the start screen or the repository menu in the top left. 
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl/Cmd + P` | Find and switch repositories (recent ones, plus Git repos found in your home folder) |
+| `Ctrl/Cmd + P` | Find and switch repositories: recent ones, plus Git repos up to 4 folders deep in your home folder. The last entry, **Browse for a folder…**, opens any other repository |
 | `Ctrl/Cmd + T` | Open the repository in a terminal |
 | `Ctrl/Cmd + O` | Open the repository in VS Code |
 | `Ctrl/Cmd + Enter` | Commit |
