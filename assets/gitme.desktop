@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GitMe
+GenericName=Git Client
+Comment=Free, open source Git client
+Exec=gitme
+Icon=gitme
+Terminal=false
+Categories=Development;RevisionControl;
+StartupWMClass=gitme
