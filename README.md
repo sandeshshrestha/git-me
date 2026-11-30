@@ -1,0 +1,155 @@
+<h1 align="center">GitMe</h1>
+
+<p align="center">
+  A fast, lightweight Git client for Windows, macOS and Linux.<br>
+  Free and open source. No account, no subscription, no telemetry. Download it and use it.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><b>Download</b></a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#building-from-source">Build from source</a> ·
+  <a href="LICENSE">MIT License</a>
+</p>
+
+![GitMe showing the commit graph, branches and working tree](docs/screenshot.png)
+
+## Why GitMe
+
+Most graphical Git clients are web apps in a desktop wrapper, need an account, or cost money
+every month. GitMe is a single native binary written in Rust:
+
+- **Small and light.** Tens of megabytes of memory, no bundled browser, no background services.
+- **Zero CPU when idle.** The window only redraws when you interact with it or the repository changes.
+- **Works with your setup.** GitMe runs the `git` already on your computer, so your SSH keys,
+  credential helpers, hooks, commit signing and `.gitconfig` all work as they do in the terminal.
+- **Private.** It never talks to any server except the Git remotes you push to and pull from.
+
+## Features
+
+- Commit graph of all branches, remotes and tags, with colored lanes, author avatars and branch labels
+  that show whether a branch exists locally, on a remote, or both
+- Sidebar with local branches, remote branches, tags and stashes
+- Hide branches or whole remotes from the graph with the eye icon; GitMe remembers it per repository
+- Stage, unstage and discard files, then commit or amend
+- Colored diffs with line numbers for commits, staged and unstaged changes
+- Fetch, pull and push (sets the upstream for new branches automatically)
+- Checkout, create, delete, merge and rebase branches from a right-click menu
+- Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
+- Stash, apply, pop and drop
+- Clone and create repositories
+- Merge, rebase and cherry-pick conflicts: see conflicted files, pick ours/theirs, continue or abort
+- Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
+- Open the repository in your terminal (`Ctrl+T`) or VS Code (`Ctrl+O`)
+- Refreshes automatically when the repository changes
+- Light and dark themes
+
+![Diff view](docs/screenshot-diff.png)
+
+## Installation
+
+GitMe needs **Git 2.31 or newer** installed. Download the file for your system from the
+[latest release](../../releases/latest).
+
+### Windows
+
+1. Install Git for Windows from [git-scm.com](https://git-scm.com/download/win) if you don't have it.
+2. Download `GitMe-windows-x64.exe`.
+3. Run it. There is nothing to install; put the file wherever you like.
+
+Windows SmartScreen may warn about an unrecognized app because the release is not code-signed.
+Click **More info → Run anyway**.
+
+### macOS
+
+1. Install Git if you don't have it: run `xcode-select --install` in Terminal, or `brew install git`.
+2. Download `GitMe-macos-universal.dmg` (works on Apple Silicon and Intel Macs).
+3. Open it and drag **GitMe** into **Applications**.
+
+The app is not notarized by Apple, so the first launch is blocked. Either right-click GitMe in
+Applications and choose **Open**, or run:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/GitMe.app
+```
+
+### Linux
+
+Install Git with your package manager (`sudo apt install git`, `sudo dnf install git`,
+`sudo pacman -S git`), then pick one of these:
+
+**AppImage (any distribution)**
+
+```sh
+chmod +x GitMe-linux-x86_64.AppImage
+./GitMe-linux-x86_64.AppImage
+```
+
+**Debian, Ubuntu, Mint, Pop!_OS**
+
+```sh
+sudo apt install ./gitme_0.1.0_amd64.deb
+```
+
+**Archive**
+
+```sh
+tar xzf GitMe-linux-x86_64.tar.gz
+./gitme
+```
+
+File dialogs use the XDG desktop portal, which every major desktop ships. On a minimal window
+manager, install `xdg-desktop-portal` and a backend such as `xdg-desktop-portal-gtk`.
+
+## Usage
+
+Open a repository from the start screen or the repository menu in the top left. Then:
+
+- **Click** a commit to see its message and changed files; click a file to see its diff.
+- **Click the WIP row** at the top of the graph to stage changes and commit.
+- **Double-click** a branch in the sidebar to check it out.
+- **Right-click** branches, tags, stashes, commits and files for everything else.
+- **Hover** any toolbar button to see what it does and which git command it runs.
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl/Cmd + P` | Find and switch repositories (recent ones, plus Git repos found in your home folder) |
+| `Ctrl/Cmd + T` | Open the repository in a terminal |
+| `Ctrl/Cmd + O` | Open the repository in VS Code |
+| `Ctrl/Cmd + Enter` | Commit |
+| `F5` | Refresh |
+| `↑` / `↓` | Move through commits |
+| `Esc` | Close the diff |
+| `Ctrl/Cmd + +` / `-` / `0` | Zoom in, out, reset |
+
+Settings and the list of recent repositories are stored in your user config folder
+(`~/.config/gitme`, `%APPDATA%\gitme` or `~/Library/Application Support/gitme`).
+
+## Building from source
+
+Install Rust from [rustup.rs](https://rustup.rs), then:
+
+```sh
+git clone <this repository>
+cd git-me
+cargo build --release
+```
+
+The binary is `target/release/gitme` (`gitme.exe` on Windows).
+
+## Roadmap
+
+- Stage and discard individual hunks and lines
+- File history and blame
+- Interactive rebase
+- Submodules
+- Multiple repositories in tabs
+
+## Contributing
+
+Bug reports and pull requests are welcome. Please open an issue first for larger changes so we
+can agree on the approach. Run `cargo fmt` and `cargo clippy` before sending a pull request.
+
+## License
+
+GitMe is released under the [MIT License](LICENSE).
