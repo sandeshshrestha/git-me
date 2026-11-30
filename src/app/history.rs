@@ -394,7 +394,8 @@ fn commit_row(
 ) {
     let commit = &repo.snap.commits[index];
     let row = &repo.snap.graph[index];
-    let selected = matches!(&repo.selection, Selection::Commit(h) if *h == commit.hash);
+    let selected =
+        matches!(&repo.selection, Selection::Commit(h) if *h == commit.hash) || repo.marked.contains(&commit.hash);
     let color = lane_color(row.color);
     let node = pos2(cols.lane_x(row.col), rect.center().y);
     let painter = ui.painter_at(rect);
@@ -525,12 +526,80 @@ fn commit_row(
     }
 
     if resp.clicked() {
-        acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
+        let modifiers = ui.input(|i| i.modifiers);
+        if modifiers.command || modifiers.shift {
+            acts.push(Action::SetMarks(marks_after_click(repo, index, modifiers.shift)));
+        } else {
+            acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
+        }
     }
     match stash {
         Some(stash) => resp.context_menu(|ui| super::sidebar::stash_menu(ui, stash, acts)),
+        None if repo.marked.len() > 1 && repo.marked.contains(&commit.hash) => {
+            resp.context_menu(|ui| marked_menu(ui, repo, acts))
+        }
         None => resp.context_menu(|ui| commit_menu(ui, repo, commit, acts)),
     };
+}
+
+fn marks_after_click(repo: &Repo, index: usize, range: bool) -> std::collections::BTreeSet<String> {
+    let commits = &repo.snap.commits;
+    let mut marks = repo.marked.clone();
+    let current = match &repo.selection {
+        Selection::Commit(hash) => commits.iter().position(|c| c.hash == *hash),
+        Selection::Wip => None,
+    };
+    if marks.is_empty()
+        && let Some(i) = current
+    {
+        marks.insert(commits[i].hash.clone());
+    }
+    let hash = &commits[index].hash;
+    match current {
+        Some(from) if range => {
+            let (a, b) = (from.min(index), from.max(index));
+            marks.extend(commits[a..=b].iter().map(|c| c.hash.clone()));
+        }
+        _ => {
+            if !marks.remove(hash) {
+                marks.insert(hash.clone());
+            }
+        }
+    }
+    marks
+}
+
+fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
+    let picked: Vec<&Commit> = repo
+        .snap
+        .commits
+        .iter()
+        .filter(|c| repo.marked.contains(&c.hash))
+        .collect();
+    let n = picked.len();
+    let merges = picked.iter().any(|c| c.parents.len() > 1);
+    let mainline: &[&str] = if merges { &["-m", "1"] } else { &[] };
+    ui.weak(format!("{n} commits selected"));
+    if ui
+        .button(format!("Cherry-pick {n} commits"))
+        .on_hover_text("Applied oldest first")
+        .clicked()
+    {
+        let hashes: Vec<&str> = picked.iter().rev().map(|c| c.hash.as_str()).collect();
+        acts.push(git_action(&[&["cherry-pick"], mainline, &hashes].concat()));
+    }
+    if ui
+        .button(format!("Revert {n} commits"))
+        .on_hover_text("Reverted newest first")
+        .clicked()
+    {
+        let hashes: Vec<&str> = picked.iter().map(|c| c.hash.as_str()).collect();
+        acts.push(git_action(&[&["revert", "--no-edit"], mainline, &hashes].concat()));
+    }
+    ui.separator();
+    if ui.button("Clear selection").clicked() {
+        acts.push(Action::SetMarks(Default::default()));
+    }
 }
 
 fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<Action>) {

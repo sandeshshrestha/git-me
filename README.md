@@ -42,6 +42,7 @@ every month. GitMe is a single native binary written in Rust:
 - Fetch, pull and push (sets the upstream for new branches automatically)
 - Checkout, create, delete, merge and rebase branches from a right-click menu
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
+- Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
 - Stash, apply, pop and drop
 - Clone and create repositories
 - Open several repositories side by side in tabs; GitMe reopens them next time
@@ -151,6 +152,8 @@ Open a repository from the start screen or the repository menu in the top left. 
 - **In a diff**, use **Stage hunk** on any hunk, or click lines (Shift-click for a range) and stage,
   unstage or discard just those lines.
 - **Double-click** a branch in the sidebar to check it out.
+- **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
+  revert them together.
 - **Right-click** branches, tags, stashes, commits and files for everything else.
 - **Hover** any toolbar button to see what it does and which git command it runs.
 

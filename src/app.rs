@@ -54,6 +54,7 @@ enum Action {
     VsCode,
     Palette,
     Theme(Theme),
+    SetMarks(BTreeSet<String>),
     ToggleLocal(String),
     ToggleRemote(String),
     ToggleTag(String),
@@ -102,6 +103,7 @@ struct Repo {
     picked: BTreeSet<usize>,
     anchor: Option<usize>,
     reload_diff: bool,
+    marked: BTreeSet<String>,
     hidden: Hidden,
     scroll_to: Option<usize>,
     scroll_y: f32,
@@ -357,6 +359,7 @@ impl GitMe {
             picked: BTreeSet::new(),
             anchor: None,
             reload_diff: false,
+            marked: BTreeSet::new(),
             scroll_to: None,
             scroll_y: 0.0,
             view_h: 0.0,
@@ -569,7 +572,17 @@ impl GitMe {
                 })
             }
             Action::Dialog(dialog) => self.dialog = Some(dialog),
-            Action::Select(selection) => self.select(selection),
+            Action::Select(selection) => {
+                if let Some(repo) = &mut self.repo {
+                    repo.marked.clear();
+                }
+                self.select(selection);
+            }
+            Action::SetMarks(marks) => {
+                if let Some(repo) = &mut self.repo {
+                    repo.marked = marks;
+                }
+            }
             Action::Jump(hash) => {
                 if let Some(repo) = &mut self.repo
                     && let Some(i) = repo.snap.commits.iter().position(|c| c.hash == hash)
