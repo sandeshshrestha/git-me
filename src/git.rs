@@ -422,6 +422,9 @@ pub enum LineKind {
     Add,
     Del,
     Note,
+    Ours,
+    Theirs,
+    Marker,
 }
 
 pub struct DiffLine {
@@ -487,6 +490,7 @@ fn parse_diff(text: &str) -> Diff {
     let (mut old, mut new) = (0, 0);
     let mut in_hunk = false;
     let mut combined = false;
+    let mut side = None;
     for line in text.lines() {
         if line.starts_with("@@") {
             in_hunk = true;
@@ -505,14 +509,29 @@ fn parse_diff(text: &str) -> Diff {
         }
         if combined {
             let marks: String = line.chars().take(2).collect();
-            let kind = if marks.contains('+') {
+            let text = line.get(2..).unwrap_or_default();
+            let kind = if text.starts_with("<<<<<<<") {
+                side = Some(LineKind::Ours);
+                LineKind::Marker
+            } else if text.starts_with("|||||||") {
+                side = Some(LineKind::Context);
+                LineKind::Marker
+            } else if text.starts_with("=======") && side.is_some() {
+                side = Some(LineKind::Theirs);
+                LineKind::Marker
+            } else if text.starts_with(">>>>>>>") {
+                side = None;
+                LineKind::Marker
+            } else if let Some(kind) = side {
+                kind
+            } else if marks.contains('+') {
                 LineKind::Add
             } else if marks.contains('-') {
                 LineKind::Del
             } else {
                 LineKind::Context
             };
-            diff.push(kind, None, None, line.get(2..).unwrap_or_default());
+            diff.push(kind, None, None, text);
             continue;
         }
         let rest = line.get(1..).unwrap_or_default();

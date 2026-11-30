@@ -44,13 +44,16 @@ every month. GitMe is a single native binary written in Rust:
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
 - Stash, apply, pop and drop
 - Clone and create repositories
-- Merge, rebase and cherry-pick conflicts: see conflicted files, pick ours/theirs, continue or abort
+- Merge, rebase and cherry-pick conflicts: your side and the incoming side are highlighted in different
+  colors, and you can use ours, use theirs or mark a file resolved, then continue or abort
 - Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or VS Code (`Ctrl+O`)
 - Refreshes automatically when the repository changes
 - Light and dark themes
 
 ![Diff view](docs/screenshot-diff.png)
+
+![Resolving a merge conflict](docs/screenshot-conflict.png)
 
 ## Installation
 

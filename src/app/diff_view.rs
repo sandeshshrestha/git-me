@@ -31,6 +31,30 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                         acts.push(Action::CloseDiff);
                     }
                     match target {
+                        DiffTarget::Unstaged(f) if f.code == 'U' => {
+                            let path = f.path.as_str();
+                            if ui
+                                .button("Mark resolved")
+                                .on_hover_text("Stage the file as resolved")
+                                .clicked()
+                            {
+                                acts.push(git_action(&["add", "--", path]));
+                            }
+                            if ui
+                                .button("Use theirs")
+                                .on_hover_text("Take the incoming version")
+                                .clicked()
+                            {
+                                acts.push(git_action(&["checkout", "--theirs", "--", path]));
+                            }
+                            if ui
+                                .button("Use ours")
+                                .on_hover_text("Keep the current branch's version")
+                                .clicked()
+                            {
+                                acts.push(git_action(&["checkout", "--ours", "--", path]));
+                            }
+                        }
                         DiffTarget::Unstaged(f) if ui.button("Stage file").clicked() => {
                             acts.push(git_action(&["add", "--", &f.path]));
                         }
@@ -96,6 +120,14 @@ fn body(ui: &mut egui::Ui, diff: &Diff) {
         Color32::from_rgb(232, 240, 252)
     };
     let hunk_fg = Color32::from_rgb(106, 169, 240);
+    let ours_bg = Color32::from_rgb(94, 174, 255).gamma_multiply(if dark { 0.16 } else { 0.22 });
+    let theirs_bg = Color32::from_rgb(166, 128, 255).gamma_multiply(if dark { 0.16 } else { 0.22 });
+    let marker_bg = Color32::from_rgb(255, 159, 67).gamma_multiply(if dark { 0.14 } else { 0.25 });
+    let marker_fg = if dark {
+        Color32::from_rgb(255, 190, 120)
+    } else {
+        Color32::from_rgb(160, 80, 0)
+    };
     let text = ui.visuals().text_color();
     let weak = ui.visuals().weak_text_color();
 
@@ -113,6 +145,9 @@ fn body(ui: &mut egui::Ui, diff: &Diff) {
                     LineKind::Hunk => (Some(hunk_bg), "", hunk_fg),
                     LineKind::Note => (None, "", weak),
                     LineKind::Context => (None, "", text),
+                    LineKind::Ours => (Some(ours_bg), "", text),
+                    LineKind::Theirs => (Some(theirs_bg), "", text),
+                    LineKind::Marker => (Some(marker_bg), "", marker_fg),
                 };
                 if let Some(bg) = bg {
                     painter.rect_filled(rect, 0.0, bg);
