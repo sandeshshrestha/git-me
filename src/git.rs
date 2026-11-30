@@ -449,10 +449,17 @@ impl Diff {
 pub fn diff(repo: &Path, target: &DiffTarget) -> Result<Diff, String> {
     let file = target.file();
     let mut args: Vec<&str> = match target {
-        DiffTarget::Commit { hash, .. } => vec!["show", "--format=", "--diff-merges=first-parent", hash],
-        DiffTarget::Staged(_) => vec!["diff", "--cached"],
+        DiffTarget::Commit { hash, .. } => vec![
+            "show",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--format=",
+            "--diff-merges=first-parent",
+            hash,
+        ],
+        DiffTarget::Staged(_) => vec!["diff", "--no-ext-diff", "--no-textconv", "--cached"],
         DiffTarget::Unstaged(f) if f.code == '?' => return Ok(untracked(&repo.join(&f.path))),
-        DiffTarget::Unstaged(_) => vec!["diff"],
+        DiffTarget::Unstaged(_) => vec!["diff", "--no-ext-diff", "--no-textconv"],
     };
     args.push("--");
     args.extend(file.old_path.as_deref());

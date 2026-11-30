@@ -131,6 +131,17 @@ Open a repository from the start screen or the repository menu in the top left. 
 Settings and the list of recent repositories are stored in your user config folder
 (`~/.config/gitme`, `%APPDATA%\gitme` or `~/Library/Application Support/gitme`).
 
+## Security
+
+- GitMe never runs commands through a shell. Every git call passes its arguments directly, with `--`
+  before file paths, and branch and tag names are checked so they can't be read as options.
+- Diffs are produced with `--no-ext-diff --no-textconv`, so a repository can't make GitMe run an
+  external diff or filter program just by being viewed.
+- GitMe makes no network requests of its own. The only connections are the fetches, pulls, pushes and
+  clones you start, made by your own git.
+- Like the git command line, git itself still honours a repository's hooks and `.git/config`. Only open
+  repositories you trust, the same as you would in a terminal.
+
 ## Building from source
 
 Install Rust from [rustup.rs](https://rustup.rs), then:

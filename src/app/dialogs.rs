@@ -41,7 +41,31 @@ fn label_for(at: &str) -> String {
 fn clone_name(url: &str) -> &str {
     let url = url.trim().trim_end_matches('/');
     let url = url.strip_suffix(".git").unwrap_or(url);
-    url.rsplit(['/', ':', '\\']).next().unwrap_or_default()
+    let name = url.rsplit(['/', ':', '\\']).next().unwrap_or_default();
+    if name == "." || name == ".." { "" } else { name }
+}
+
+fn valid_ref_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "@"
+        && !name.starts_with(['-', '.', '/'])
+        && !name.ends_with(['.', '/'])
+        && !name.ends_with(".lock")
+        && !name.contains("..")
+        && !name.contains("//")
+        && !name.contains("@{")
+        && !name.chars().any(|c| c.is_control() || " ~^:?*[\\".contains(c))
+}
+
+fn name_check(ui: &mut egui::Ui, name: &str) -> bool {
+    let valid = valid_ref_name(name);
+    if !name.is_empty() && !valid {
+        ui.colored_label(
+            ui.visuals().error_fg_color,
+            "Not a valid name: no spaces, no ~ ^ : ? * [ \\, and it can't start with - or .",
+        );
+    }
+    valid
 }
 
 pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Action>) {
@@ -66,7 +90,8 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 name_input(ui, name, "branch-name");
                 ui.checkbox(checkout, "Check out the new branch");
                 let name = name.trim().to_string();
-                done = buttons(ui, "Create branch", !name.is_empty()).map(|ok| {
+                let valid = name_check(ui, &name);
+                done = buttons(ui, "Create branch", valid).map(|ok| {
                     ok.then(|| {
                         let args = if *checkout {
                             vec!["switch".into(), "-c".into(), name, at.clone()]
@@ -86,7 +111,8 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 ui.add_space(6.0);
                 name_input(ui, name, "v1.0.0");
                 let name = name.trim().to_string();
-                done = buttons(ui, "Create tag", !name.is_empty())
+                let valid = name_check(ui, &name);
+                done = buttons(ui, "Create tag", valid)
                     .map(|ok| ok.then(|| Action::Git(vec!["tag".into(), name, at.clone()])));
             }
             Dialog::Stash { message } => {
@@ -137,5 +163,31 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
     if let Some(action) = done {
         acts.extend(action);
         *dialog = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_names_git_would_read_as_options_or_refuse() {
+        for bad in [
+            "", "-f", "--force", ".hidden", "a..b", "a b", "a~1", "x^", "a:b", "a?", "a*", "a[", "a\\b", "x.lock",
+            "a/", "a//b", "@", "a@{1}",
+        ] {
+            assert!(!valid_ref_name(bad), "{bad:?} should be rejected");
+        }
+        for good in ["main", "feature/search", "fix-1.2", "v1.0.0", "user@host"] {
+            assert!(valid_ref_name(good), "{good:?} should be accepted");
+        }
+    }
+
+    #[test]
+    fn clone_name_never_escapes_the_parent_folder() {
+        assert_eq!(clone_name("https://github.com/user/project.git"), "project");
+        assert_eq!(clone_name("git@github.com:user/project"), "project");
+        assert_eq!(clone_name("https://example.com/.."), "");
+        assert_eq!(clone_name("."), "");
     }
 }

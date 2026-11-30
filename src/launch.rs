@@ -84,8 +84,8 @@ const NO_VSCODE: &str = "VS Code was not found. Install it and make sure the `co
 
 #[cfg(windows)]
 pub fn vscode(dir: &Path) -> Result<(), String> {
-    let mut cmd = Command::new("cmd");
-    cmd.args(["/C", "code"]).arg(dir);
+    let mut cmd = Command::new("code.cmd");
+    cmd.arg(dir);
     spawn(hidden(cmd)).map_err(|_| NO_VSCODE.to_string())
 }
 
