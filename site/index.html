@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitMe: a fast, free Git client for Windows, macOS and Linux</title>
+<meta name="description" content="GitMe is a free, open source Git client. An 8 MB download, about 40 MB of memory, zero CPU when idle. No account, no subscription.">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg: #0f1216; --panel: #161a20; --line: #262c35; --text: #c9d1db; --strong: #f2f5f8;
+    --weak: #8792a2; --blue: #5eaeff; --violet: #a680ff; --mint: #2eccA0; --amber: #ff9f43;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Ubuntu, Roboto, sans-serif;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; gap: 24px; height: 64px; }
+  nav .brand { display: flex; align-items: center; gap: 10px; color: var(--strong); font-weight: 700; font-size: 18px; }
+  nav .brand img { width: 28px; height: 28px; }
+  nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+  nav .links a { color: var(--text); }
+
+  .hero { text-align: center; padding: 72px 0 40px; }
+  .hero h1 { color: var(--strong); font-size: clamp(34px, 5vw, 56px); line-height: 1.1; margin: 0 0 18px; letter-spacing: -0.02em; }
+  .hero h1 span { background: linear-gradient(90deg, var(--blue), var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p { font-size: 19px; color: var(--weak); max-width: 640px; margin: 0 auto 32px; }
+  .cta { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  .button {
+    display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 10px;
+    font-weight: 600; font-size: 16px; border: 1px solid var(--line); color: var(--strong); background: var(--panel);
+  }
+  .button:hover { text-decoration: none; border-color: #3a4350; }
+  .button.primary { background: linear-gradient(135deg, #4b9cf0, #8f6cf0); border: 0; color: #fff; box-shadow: 0 8px 30px rgba(94, 174, 255, 0.25); }
+  .button.primary:hover { filter: brightness(1.08); }
+  .button svg { width: 18px; height: 18px; }
+  .hint { margin-top: 14px; font-size: 14px; color: var(--weak); }
+
+  .shot { margin: 48px auto 0; max-width: 1080px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
+  .shot img { display: block; width: 100%; height: auto; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 64px 0; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; text-align: center; }
+  .stat b { display: block; font-size: 30px; color: var(--strong); }
+  .stat span { color: var(--weak); font-size: 14px; }
+
+  section { padding: 40px 0; }
+  section h2 { color: var(--strong); font-size: 30px; margin: 0 0 8px; text-align: center; }
+  section > .wrap > p.lead { text-align: center; color: var(--weak); margin: 0 auto 36px; max-width: 620px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+  .card h3 { color: var(--strong); margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--weak); font-size: 15px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+
+  .downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .platform { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+  .platform.detected { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+  .platform h3 { color: var(--strong); margin: 0 0 4px; }
+  .platform p { color: var(--weak); font-size: 14px; margin: 0 0 14px; }
+  .platform ul { list-style: none; margin: 0; padding: 0; }
+  .platform li { padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; display: flex; justify-content: space-between; gap: 12px; }
+  .platform li span { color: var(--weak); font-size: 13px; }
+  code { background: #0b0d10; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 13px; }
+
+  .shot.small { margin-top: 0; }
+  footer { border-top: 1px solid var(--line); margin-top: 48px; padding: 28px 0 48px; color: var(--weak); font-size: 14px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 820px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .grid, .downloads { grid-template-columns: 1fr; }
+    nav .links a:not(.gh) { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><img src="icon.png" alt="">GitMe</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a class="gh" id="github" href="https://github.com/__REPOSITORY__">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <h1>A Git client that's <span>fast</span>,<br>free and stays out of your way</h1>
+    <p>See your whole history as a graph, stage and commit, branch, merge and stash. No account, no subscription, no telemetry. Just download it and use it.</p>
+    <div class="cta">
+      <a class="button primary" id="primary" href="#download">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
+        <span id="primary-label">Download GitMe</span>
+      </a>
+      <a class="button" href="https://github.com/__REPOSITORY__">View source</a>
+    </div>
+    <div class="hint" id="hint">Free and open source under the MIT license</div>
+  </header>
+
+  <div class="shot"><img src="screenshot.png" alt="GitMe showing a commit graph with branches, tags and a stash"></div>
+
+  <div class="stats">
+    <div class="stat"><b>8 MB</b><span>download</span></div>
+    <div class="stat"><b>~40 MB</b><span>memory with thousands of commits</span></div>
+    <div class="stat"><b>0%</b><span>CPU when idle</span></div>
+    <div class="stat"><b>$0</b><span>forever, no sign-up</span></div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Everything you do in Git, in one window</h2>
+    <p class="lead">GitMe runs the git already on your computer, so your SSH keys, credentials, hooks and config just work.</p>
+    <div class="grid">
+      <div class="card"><h3><i class="dot" style="background:var(--blue)"></i>Commit graph</h3><p>Every branch, remote, tag and stash in one graph, with labels that show what's local and what's pushed.</p></div>
+      <div class="card"><h3><i class="dot" style="background:var(--violet)"></i>Stage and commit</h3><p>Review changes file by file in a clear diff, stage what you want, then commit or amend.</p></div>
+      <div class="card"><h3><i class="dot" style="background:var(--mint)"></i>Branch with confidence</h3><p>Checkout, merge, rebase, cherry-pick, revert and reset from a right-click, with a confirmation before anything destructive.</p></div>
+      <div class="card"><h3><i class="dot" style="background:var(--amber)"></i>Focus on what matters</h3><p>Hide branches, remotes, tags or stashes from the graph with one click. GitMe remembers it per repository.</p></div>
+      <div class="card"><h3><i class="dot" style="background:#ff6b81"></i>Conflicts made clear</h3><p>See which files conflict, pick ours or theirs, then continue or abort the merge, rebase or cherry-pick.</p></div>
+      <div class="card"><h3><i class="dot" style="background:#ffd166"></i>Keyboard first</h3><p><code>Ctrl+P</code> finds any repository on your machine, <code>Ctrl+T</code> opens a terminal, <code>Ctrl+O</code> opens VS Code.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Private by design</h2>
+    <p class="lead">GitMe makes no network requests of its own. The only connections are the fetches, pulls, pushes and clones you start. It never runs commands through a shell, and diffs never launch external programs.</p>
+    <div class="shot small"><img src="screenshot-diff.png" alt="GitMe showing the diff of a changed file"></div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <h2>Download</h2>
+    <p class="lead">GitMe needs Git 2.31 or newer. Pick the file for your system.</p>
+    <div class="downloads">
+      <div class="platform" data-os="windows">
+        <h3>Windows</h3>
+        <p>Windows 10 and 11, 64-bit. A single file, nothing to install.</p>
+        <ul>
+          <li><a data-asset="GitMe-windows-x64.exe" href="#">GitMe-windows-x64.exe</a><span>portable</span></li>
+        </ul>
+      </div>
+      <div class="platform" data-os="mac">
+        <h3>macOS</h3>
+        <p>macOS 11 or newer, Apple Silicon and Intel. Drag into Applications.</p>
+        <ul>
+          <li><a data-asset="GitMe-macos-universal.dmg" href="#">GitMe-macos-universal.dmg</a><span>universal</span></li>
+        </ul>
+      </div>
+      <div class="platform" data-os="linux">
+        <h3>Linux</h3>
+        <p>x86_64 and ARM64. Pick the package for your distribution.</p>
+        <ul>
+          <li><a data-asset="GitMe-linux-ARCH.AppImage" href="#">AppImage</a><span>any distribution</span></li>
+          <li><a data-asset="GitMe-linux-ARCH.deb" href="#">.deb</a><span>Debian, Ubuntu, Mint</span></li>
+          <li><a data-asset="GitMe-linux-ARCH.rpm" href="#">.rpm</a><span>Fedora, RHEL, openSUSE</span></li>
+          <li><a data-asset="GitMe-linux-ARCH.tar.gz" href="#">.tar.gz</a><span>Arch and others</span></li>
+        </ul>
+      </div>
+    </div>
+    <p class="hint" style="text-align:center">Releases are not code-signed yet. See the <a id="install-guide" href="https://github.com/__REPOSITORY__#installation">installation guide</a> for the one-time steps on Windows and macOS.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>GitMe is free software under the MIT License.</span>
+    <a href="https://github.com/__REPOSITORY__">Source code and issues on GitHub</a>
+  </div>
+</footer>
+
+<script>
+  const repository = "__REPOSITORY__";
+  const base = repository.includes("/") ? `https://github.com/${repository}/releases/latest/download/` : null;
+  const ua = navigator.userAgent;
+  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  const both = `${platform} ${ua}`;
+  const os = /Win/i.test(both) ? "windows" : /Mac|iPhone|iPad/i.test(both) ? "mac" : /Linux|X11|CrOS/i.test(both) ? "linux" : null;
+  const arch = /aarch64|arm64|armv8/i.test(both) ? "aarch64" : "x86_64";
+
+  for (const link of document.querySelectorAll("[data-asset]")) {
+    const asset = link.dataset.asset.replace("ARCH", arch);
+    link.href = base ? base + asset : "#download";
+    if (link.textContent.startsWith(".") || link.textContent === "AppImage") {
+      link.title = asset;
+    }
+  }
+
+  const names = { windows: "Windows", mac: "macOS", linux: "Linux" };
+  const primary = { windows: "GitMe-windows-x64.exe", mac: "GitMe-macos-universal.dmg", linux: `GitMe-linux-${arch}.AppImage` };
+  if (os && base) {
+    document.getElementById("primary").href = base + primary[os];
+    document.getElementById("primary-label").textContent = `Download for ${names[os]}`;
+    document.getElementById("hint").innerHTML = `${primary[os]} · <a href="#download">Other platforms</a>`;
+    document.querySelector(`[data-os="${os}"]`).classList.add("detected");
+  }
+</script>
+</body>
+</html>
