@@ -217,8 +217,7 @@ on every push to `main`. Turn it on once under **Settings → Pages → Source: 
 
 ## Roadmap
 
-- File history and blame
-- Interactive rebase
+See [ROADMAP.md](ROADMAP.md) for what's planned next.
 
 ## Contributing
 
