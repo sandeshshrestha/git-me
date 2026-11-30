@@ -34,7 +34,9 @@ every month. GitMe is a single native binary written in Rust:
 - Commit graph of all branches, remotes and tags, with colored lanes, author avatars and branch labels
   that show whether a branch exists locally, on a remote, or both
 - Sidebar with local branches, remote branches, tags and stashes
-- Hide branches or whole remotes from the graph with the eye icon; GitMe remembers it per repository
+- Stashes appear in the graph next to the commit they were made on
+- Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
+  per repository
 - Stage, unstage and discard files, then commit or amend
 - Colored diffs with line numbers for commits, staged and unstaged changes
 - Fetch, pull and push (sets the upstream for new branches automatically)

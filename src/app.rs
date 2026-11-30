@@ -54,6 +54,8 @@ enum Action {
     Theme(Theme),
     ToggleLocal(String),
     ToggleRemote(String),
+    ToggleTag(String),
+    ToggleStash(String),
 }
 
 enum Dialog {
@@ -527,6 +529,8 @@ impl GitMe {
             }
             Action::ToggleLocal(name) => self.toggle_hidden(|h| &mut h.local, name),
             Action::ToggleRemote(name) => self.toggle_hidden(|h| &mut h.remote, name),
+            Action::ToggleTag(name) => self.toggle_hidden(|h| &mut h.tags, name),
+            Action::ToggleStash(hash) => self.toggle_hidden(|h| &mut h.stashes, hash),
         }
     }
 

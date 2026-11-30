@@ -16,15 +16,25 @@ pub enum Theme {
 pub struct Hidden {
     pub local: Vec<String>,
     pub remote: Vec<String>,
+    pub tags: Vec<String>,
+    pub stashes: Vec<String>,
 }
 
 impl Hidden {
     pub fn is_empty(&self) -> bool {
-        self.local.is_empty() && self.remote.is_empty()
+        self.local.is_empty() && self.remote.is_empty() && self.tags.is_empty() && self.stashes.is_empty()
     }
 
     pub fn hides_local(&self, name: &str) -> bool {
         self.local.iter().any(|n| n == name)
+    }
+
+    pub fn hides_tag(&self, name: &str) -> bool {
+        self.tags.iter().any(|t| t == "*" || t == name)
+    }
+
+    pub fn hides_stash(&self, hash: &str) -> bool {
+        self.stashes.iter().any(|h| h == "*" || h == hash)
     }
 
     pub fn hides_remote(&self, name: &str) -> bool {

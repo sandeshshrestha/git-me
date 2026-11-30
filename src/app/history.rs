@@ -348,6 +348,7 @@ fn labels(repo: &Repo, commit: &Commit) -> Vec<Label> {
                     labels.push(label(false, false, true, false));
                 }
             }
+            RefKind::Tag if repo.hidden.hides_tag(&r.name) => {}
             RefKind::Tag => labels.push(label(false, false, false, true)),
         }
     }
@@ -450,7 +451,20 @@ fn commit_row(
         }
     }
 
-    draw_node(&graph, node, color, commit);
+    let stash = repo.snap.stashes.iter().find(|s| s.hash == commit.hash);
+    if stash.is_some() {
+        let bg = ui.visuals().panel_fill;
+        let box_rect = Rect::from_center_size(node, vec2(18.0, 18.0));
+        graph.rect_filled(box_rect, 4.0, bg);
+        graph.rect_stroke(box_rect, 4.0, Stroke::new(2.0, color), egui::StrokeKind::Inside);
+        graph.line_segment(
+            [node + vec2(-4.0, -1.0), node + vec2(4.0, -1.0)],
+            Stroke::new(1.5, color),
+        );
+        graph.line_segment([node + vec2(-4.0, 3.0), node + vec2(4.0, 3.0)], Stroke::new(1.5, color));
+    } else {
+        draw_node(&graph, node, color, commit);
+    }
 
     let visuals = ui.visuals();
     let strong = visuals.strong_text_color();
@@ -509,7 +523,10 @@ fn commit_row(
     if resp.clicked() {
         acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
     }
-    resp.context_menu(|ui| commit_menu(ui, repo, commit, acts));
+    match stash {
+        Some(stash) => resp.context_menu(|ui| super::sidebar::stash_menu(ui, stash, acts)),
+        None => resp.context_menu(|ui| commit_menu(ui, repo, commit, acts)),
+    };
 }
 
 fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<Action>) {

@@ -151,11 +151,24 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         args.push("--branches".into());
         args.extend(hidden.remote.iter().map(|b| format!("--exclude={b}")));
         args.push("--remotes".into());
-        args.push("--tags".into());
+        if !hidden.hides_tag("*") {
+            args.extend(hidden.tags.iter().map(|t| format!("--exclude={t}")));
+            args.push("--tags".into());
+        }
         if head.is_some() {
             args.push("HEAD".into());
         }
-        parse_log(&run(repo, &args)?)
+        let shown: Vec<&Stash> = stashes.iter().filter(|s| !hidden.hides_stash(&s.hash)).collect();
+        args.extend(shown.iter().map(|s| s.hash.clone()));
+        let mut commits = parse_log(&run(repo, &args)?);
+        if !shown.is_empty() {
+            let mut helpers = Vec::new();
+            for commit in commits.iter_mut().filter(|c| shown.iter().any(|s| s.hash == c.hash)) {
+                helpers.extend(commit.parents.drain(1..));
+            }
+            commits.retain(|c| !helpers.contains(&c.hash));
+        }
+        commits
     };
     let (graph, lanes) = graph::layout(&commits);
 

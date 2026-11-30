@@ -4,7 +4,7 @@ use eframe::egui::{
 };
 
 use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons};
-use crate::git::{Ref, RefKind, Snapshot};
+use crate::git::{Ref, RefKind, Snapshot, Stash};
 
 pub fn ahead_behind(track: &str) -> (usize, usize) {
     let (mut ahead, mut behind) = (0, 0);
@@ -176,62 +176,108 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                 }
             });
 
-        CollapsingHeader::new(RichText::new(format!("Tags  {}", of_kind(RefKind::Tag).count())).strong())
-            .default_open(false)
-            .show(ui, |ui| {
+        let tags_hidden = hidden.hides_tag("*");
+        let tag_count = of_kind(RefKind::Tag).count();
+        CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id("tags"), false)
+            .show_header(ui, |ui| {
+                ui.label(RichText::new(format!("Tags  {tag_count}")).strong());
+                if header_eye(ui, tags_hidden, "tags") {
+                    acts.push(Action::ToggleTag("*".into()));
+                }
+            })
+            .body(|ui| {
                 for r in of_kind(RefKind::Tag) {
-                    let (resp, _) = item(
+                    let (resp, toggled) = item(
                         ui,
                         Item {
                             text: &r.name,
                             current: false,
                             selected: selected == Some(r.target.as_str()),
-                            eye: None,
+                            eye: Some(hidden.hides_tag(&r.name)),
                             track: (0, 0),
                         },
                     );
-                    if resp.clicked() {
+                    if toggled {
+                        acts.push(Action::ToggleTag(if tags_hidden { "*".into() } else { r.name.clone() }));
+                    } else if resp.clicked() {
                         acts.push(Action::Jump(r.target.clone()));
                     }
                     resp.context_menu(|ui| tag_menu(ui, snap, r, acts));
                 }
             });
 
-        CollapsingHeader::new(RichText::new(format!("Stashes  {}", snap.stashes.len())).strong())
-            .default_open(true)
-            .show(ui, |ui| {
+        let stashes_hidden = hidden.hides_stash("*");
+        CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id("stashes"), true)
+            .show_header(ui, |ui| {
+                ui.label(RichText::new(format!("Stashes  {}", snap.stashes.len())).strong());
+                if header_eye(ui, stashes_hidden, "stashes") {
+                    acts.push(Action::ToggleStash("*".into()));
+                }
+            })
+            .body(|ui| {
                 for stash in &snap.stashes {
-                    let (resp, _) = item(
+                    let (resp, toggled) = item(
                         ui,
                         Item {
                             text: &stash.subject,
                             current: false,
                             selected: selected == Some(stash.hash.as_str()),
-                            eye: None,
+                            eye: Some(hidden.hides_stash(&stash.hash)),
                             track: (0, 0),
                         },
                     );
-                    if resp.clicked() {
-                        acts.push(Action::Select(Selection::Commit(stash.hash.clone())));
+                    if toggled {
+                        acts.push(Action::ToggleStash(if stashes_hidden {
+                            "*".into()
+                        } else {
+                            stash.hash.clone()
+                        }));
+                    } else if resp.clicked() {
+                        acts.push(Action::Jump(stash.hash.clone()));
                     }
                     resp.on_hover_text(format!("{}\n{}", stash.name, stash.subject))
-                        .context_menu(|ui| {
-                            if ui.button("Apply").clicked() {
-                                acts.push(git_action(&["stash", "apply", &stash.name]));
-                            }
-                            if ui.button("Pop").clicked() {
-                                acts.push(git_action(&["stash", "pop", &stash.name]));
-                            }
-                            if ui.button("Drop…").clicked() {
-                                acts.push(confirm(
-                                    format!("Delete {}? Its changes will be lost.", stash.name),
-                                    &["stash", "drop", &stash.name],
-                                ));
-                            }
-                        });
+                        .context_menu(|ui| stash_menu(ui, stash, acts));
                 }
             });
     });
+}
+
+fn header_eye(ui: &mut egui::Ui, hidden: bool, what: &str) -> bool {
+    let row = ui.max_rect();
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
+        if hidden || ui.rect_contains_pointer(row.union(rect)) {
+            let visuals = ui.visuals();
+            let color = if resp.hovered() {
+                visuals.strong_text_color()
+            } else {
+                visuals.weak_text_color()
+            };
+            icons::eye(ui.painter(), rect.center(), color, hidden);
+        }
+        let tip = if hidden {
+            format!("Show all {what} in graph")
+        } else {
+            format!("Hide all {what} from graph")
+        };
+        resp.on_hover_text(tip).clicked()
+    })
+    .inner
+}
+
+pub fn stash_menu(ui: &mut egui::Ui, stash: &Stash, acts: &mut Vec<Action>) {
+    if ui.button("Apply").clicked() {
+        acts.push(git_action(&["stash", "apply", &stash.name]));
+    }
+    if ui.button("Pop").clicked() {
+        acts.push(git_action(&["stash", "pop", &stash.name]));
+    }
+    if ui.button("Drop…").clicked() {
+        acts.push(confirm(
+            format!("Delete {}? Its changes will be lost.", stash.name),
+            &["stash", "drop", &stash.name],
+        ));
+    }
 }
 
 fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&str>, acts: &mut Vec<Action>) {
@@ -248,27 +294,9 @@ fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&
                 ui.visuals().text_color()
             };
             ui.label(RichText::new(remote).color(color));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
-                let hovered = ui.rect_contains_pointer(ui.max_rect()) || resp.hovered();
-                if hovered || group_hidden {
-                    let visuals = ui.visuals();
-                    let color = if resp.hovered() {
-                        visuals.strong_text_color()
-                    } else {
-                        visuals.weak_text_color()
-                    };
-                    icons::eye(ui.painter(), rect.center(), color, group_hidden);
-                }
-                let tip = if group_hidden {
-                    "Show all branches of {remote} in graph"
-                } else {
-                    "Hide all branches of {remote} from graph"
-                };
-                if resp.on_hover_text(tip.replace("{remote}", remote)).clicked() {
-                    acts.push(Action::ToggleRemote(pattern.clone()));
-                }
-            });
+            if header_eye(ui, group_hidden, &format!("branches of {remote}")) {
+                acts.push(Action::ToggleRemote(pattern.clone()));
+            }
         })
         .body(|ui| {
             for r in snap
