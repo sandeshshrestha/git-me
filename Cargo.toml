@@ -1,0 +1,22 @@
+[package]
+name = "gitme"
+version = "0.1.0"
+description = "Free, open source Git client for Windows, macOS and Linux"
+license = "MIT"
+edition = "2024"
+
+[dependencies]
+dirs = "7.0.0"
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "wayland", "x11", "clipboard"] }
+egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
+notify = "9.0.0"
+rfd = "0.18.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
