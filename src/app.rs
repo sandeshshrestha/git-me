@@ -722,9 +722,6 @@ impl GitMe {
 
     fn tab_bar(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
         let paths = self.tab_paths();
-        if paths.is_empty() {
-            return;
-        }
         let bar = ui.visuals().extreme_bg_color;
         egui::Panel::top("tabs")
             .frame(egui::Frame::new().fill(bar).inner_margin(egui::Margin {
@@ -814,22 +811,25 @@ impl GitMe {
                     {
                         acts.push(Action::Palette);
                     }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        self.repo_menu(ui, acts);
+                    });
                 });
             });
     }
 
     fn toolbar(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
+        if self.repo.is_none() {
+            return;
+        }
         egui::Panel::top("toolbar")
             .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 6)))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let title = self.repo.as_ref().map_or("GitMe", |r| r.name.as_str());
-                    let menu = ui.menu_button(RichText::new(title).strong().size(14.0), |ui| self.repo_menu(ui, acts));
-                    hint(menu.response, "Repository", "Open, find, clone or create a repository, switch to a recent one, or change the theme.", None);
                     let Some(repo) = &self.repo else { return };
                     let snap = &repo.snap;
                     let idle = self.busy.is_none();
-                    ui.separator();
                     let upstream = snap.branch.as_ref().and_then(|b| {
                         snap.refs.iter().find(|r| r.kind == RefKind::Local && &r.name == b)
                     });
@@ -959,34 +959,8 @@ impl GitMe {
     }
 
     fn repo_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
-        if ui.button("Open repository…").clicked() {
-            acts.push(Action::PickRepo);
-        }
-        if ui.button("Find repository…    Ctrl+P").clicked() {
-            acts.push(Action::Palette);
-        }
-        if ui.button("Clone repository…").clicked() {
-            acts.push(Action::Dialog(Dialog::Clone {
-                url: String::new(),
-                parent: String::new(),
-            }));
-        }
-        if ui.button("New repository…").clicked() {
-            acts.push(Action::InitRepo);
-        }
-        if !self.settings.recent.is_empty() {
-            ui.separator();
-            for path in self.settings.recent.iter().take(10) {
-                let name = path
-                    .file_name()
-                    .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
-                if ui.button(name).on_hover_text(path.display().to_string()).clicked() {
-                    acts.push(Action::OpenRepo(path.clone()));
-                }
-            }
-        }
-        ui.separator();
-        ui.menu_button("Theme", |ui| {
+        let small = |text: &str| egui::Button::new(RichText::new(text).size(12.5));
+        ui.menu_button(RichText::new("Theme").size(12.5), |ui| {
             for (theme, label) in [
                 (Theme::System, "System"),
                 (Theme::Light, "Light"),
@@ -997,8 +971,51 @@ impl GitMe {
                 }
             }
         });
-        if self.repo.is_some() && ui.button("Close tab    Ctrl+W").clicked() {
-            acts.push(Action::CloseTab(self.active));
+        if !self.settings.recent.is_empty() {
+            ui.menu_button(RichText::new("Recent").size(12.5), |ui| {
+                for path in self.settings.recent.iter().take(15) {
+                    let name = path
+                        .file_name()
+                        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+                    if ui.button(name).on_hover_text(tilde(path)).clicked() {
+                        acts.push(Action::OpenRepo(path.clone()));
+                    }
+                }
+            });
+        }
+        ui.separator();
+        if hint(
+            ui.add(small("New")),
+            "New repository",
+            "Create an empty Git repository in a folder.",
+            Some("git init"),
+        )
+        .clicked()
+        {
+            acts.push(Action::InitRepo);
+        }
+        if hint(
+            ui.add(small("Clone")),
+            "Clone repository",
+            "Download a repository from a URL.",
+            Some("git clone"),
+        )
+        .clicked()
+        {
+            acts.push(Action::Dialog(Dialog::Clone {
+                url: String::new(),
+                parent: String::new(),
+            }));
+        }
+        if hint(
+            ui.add(small("Open")),
+            "Open repository",
+            "Pick a folder to open in a new tab. Ctrl+P finds repositories for you.",
+            None,
+        )
+        .clicked()
+        {
+            acts.push(Action::PickRepo);
         }
     }
 
