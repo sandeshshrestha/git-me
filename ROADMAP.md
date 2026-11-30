@@ -19,6 +19,9 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 4. **Search history** (`Ctrl/Cmd + F`) by message, author, hash or file, with matches highlighted in the
    graph.
 5. **File history and blame.** Every commit that touched a file, and who last changed each line.
+6. **Simpler tab strip actions.** Remove the Recent button (recent repositories are already in
+   `Ctrl/Cmd + P`), and replace the Theme button with a Settings button that opens a settings window.
+   It starts with the theme choice and is where future settings go.
 
 ## Security
 
@@ -42,8 +45,8 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 - Undo the last action using the reflog.
 - Live progress for push, pull, fetch and clone.
 - Side-by-side diffs and word-level change highlighting.
-- Settings page: font size and zoom that persist, choice of editor and terminal, date format, and an
-  optional periodic fetch.
+- More in the Settings window: font size and zoom that persist, choice of editor and terminal, date
+  format, and an optional periodic fetch.
 - Git worktrees, and marking files stored with Git LFS.
 
 ## Distribution
