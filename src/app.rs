@@ -47,7 +47,8 @@ enum Action {
     OpenRepo(PathBuf),
     PickRepo,
     InitRepo,
-    CloseRepo,
+    CloseTab(usize),
+    SwitchTab(usize),
     Clone(String, PathBuf),
     Terminal,
     VsCode,
@@ -132,6 +133,8 @@ pub struct GitMe {
     settings: Settings,
     worker: Worker,
     repo: Option<Repo>,
+    others: Vec<Repo>,
+    active: usize,
     dialog: Option<Dialog>,
     palette: Option<Palette>,
     found: Option<Vec<PathBuf>>,
@@ -224,6 +227,8 @@ impl GitMe {
             git_version: git::version(),
             settings,
             repo: None,
+            others: Vec::new(),
+            active: 0,
             dialog: None,
             palette: None,
             found: None,
@@ -232,10 +237,82 @@ impl GitMe {
             busy: None,
             focused: true,
         };
-        if let Some(last) = app.settings.last.clone().filter(|p| p.exists()) {
-            app.open(&cc.egui_ctx, last);
+        let last = app.settings.last.clone();
+        let mut tabs = app.settings.tabs.clone();
+        if tabs.is_empty() {
+            tabs.extend(last.clone());
+        }
+        for path in tabs.into_iter().filter(|p| p.exists()) {
+            app.open(&cc.egui_ctx, path);
+        }
+        if let Some(i) = last.and_then(|last| app.tab_paths().iter().position(|p| **p == last)) {
+            app.switch_tab(&cc.egui_ctx, i);
         }
         app
+    }
+
+    fn tab_paths(&self) -> Vec<&PathBuf> {
+        let mut paths: Vec<&PathBuf> = self.others.iter().map(|r| &r.path).collect();
+        if let Some(repo) = &self.repo {
+            paths.insert(self.active, &repo.path);
+        }
+        paths
+    }
+
+    fn save_tabs(&mut self) {
+        self.settings.tabs = self.tab_paths().into_iter().cloned().collect();
+        self.settings.last = self.repo.as_ref().map(|r| r.path.clone());
+        self.settings.save();
+    }
+
+    fn show_title(&self, ctx: &egui::Context) {
+        let title = self
+            .repo
+            .as_ref()
+            .map_or("GitMe".into(), |r| format!("{} - GitMe", r.name));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+    }
+
+    fn switch_tab(&mut self, ctx: &egui::Context, index: usize) {
+        if index == self.active || index > self.others.len() {
+            return;
+        }
+        let Some(current) = self.repo.take() else { return };
+        self.others.insert(self.active, current);
+        let next = self.others.remove(index);
+        let stale = next.dirty.swap(false, Ordering::Relaxed);
+        self.repo = Some(next);
+        self.active = index;
+        self.show_title(ctx);
+        self.save_tabs();
+        if stale {
+            self.refresh();
+        }
+    }
+
+    fn close_tab(&mut self, ctx: &egui::Context, index: usize) {
+        if index == self.active {
+            self.repo = None;
+            if !self.others.is_empty() {
+                self.active = index.min(self.others.len() - 1);
+                self.repo = Some(self.others.remove(self.active));
+                self.refresh();
+            }
+        } else if index < self.active {
+            self.others.remove(index);
+            self.active -= 1;
+        } else if index <= self.others.len() {
+            self.others.remove(index - 1);
+        }
+        self.show_title(ctx);
+        self.save_tabs();
+    }
+
+    fn tab_mut<'a>(repo: &'a mut Option<Repo>, others: &'a mut [Repo], path: &Path) -> Option<&'a mut Repo> {
+        match repo {
+            Some(repo) if repo.path == path => Some(repo),
+            _ => others.iter_mut().find(|r| r.path == path),
+        }
     }
 
     fn open(&mut self, ctx: &egui::Context, path: PathBuf) {
@@ -246,15 +323,20 @@ impl GitMe {
                 return;
             }
         };
+        if let Some(i) = self.tab_paths().iter().position(|p| **p == root) {
+            self.switch_tab(ctx, i);
+            return;
+        }
         let dirty = Arc::new(AtomicBool::new(false));
         let name = root
             .file_name()
             .map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned());
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!("{name} - GitMe")));
         self.settings.add_recent(root.clone());
-        self.settings.last = Some(root.clone());
-        self.settings.save();
         let hidden = self.settings.hidden.get(&root).cloned().unwrap_or_default();
+        if let Some(current) = self.repo.take() {
+            self.others.insert(self.active, current);
+            self.active = self.others.len();
+        }
         self.repo = Some(Repo {
             hidden,
             _watcher: watch(ctx, &git_dir, dirty.clone()),
@@ -281,11 +363,18 @@ impl GitMe {
             dirty,
         });
         self.error = None;
+        self.show_title(ctx);
+        self.save_tabs();
         self.refresh();
     }
 
     fn refresh(&mut self) {
-        let Some(repo) = &mut self.repo else { return };
+        if let Some(repo) = &mut self.repo {
+            Self::load(&self.worker, repo);
+        }
+    }
+
+    fn load(worker: &Worker, repo: &mut Repo) {
         repo.generation += 1;
         repo.loading = true;
         let (generation, path, git_dir, limit, hidden) = (
@@ -295,8 +384,10 @@ impl GitMe {
             repo.limit,
             repo.hidden.clone(),
         );
-        self.worker
-            .spawn(move || Msg::Snapshot(generation, git::load(&path, &git_dir, limit, &hidden)));
+        worker.spawn(move || {
+            let snap = git::load(&path, &git_dir, limit, &hidden);
+            Msg::Snapshot(path, generation, snap)
+        });
     }
 
     fn git(&mut self, args: Vec<String>, input: Option<String>) {
@@ -312,7 +403,7 @@ impl GitMe {
                 Some(input) => git::run_with_input(&path, &args, &input),
                 None => git::run(&path, &args),
             };
-            Msg::Done(result.map(|_| ()))
+            Msg::Done(path, result.map(|_| ()))
         });
     }
 
@@ -331,7 +422,7 @@ impl GitMe {
             let path = repo.path.clone();
             self.worker.spawn(move || {
                 let detail = git::detail(&path, &hash);
-                Msg::Detail(hash, detail)
+                Msg::Detail(path, hash, detail)
             });
         }
     }
@@ -340,8 +431,10 @@ impl GitMe {
         let mut reload = None;
         while let Some(msg) = self.worker.try_recv() {
             match msg {
-                Msg::Snapshot(generation, result) => {
-                    let Some(repo) = &mut self.repo else { continue };
+                Msg::Snapshot(path, generation, result) => {
+                    let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) else {
+                        continue;
+                    };
                     if generation != repo.generation {
                         continue;
                     }
@@ -363,8 +456,10 @@ impl GitMe {
                         }
                     }
                 }
-                Msg::Detail(hash, result) => {
-                    let Some(repo) = &mut self.repo else { continue };
+                Msg::Detail(path, hash, result) => {
+                    let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) else {
+                        continue;
+                    };
                     if repo.selection != Selection::Commit(hash) {
                         continue;
                     }
@@ -373,17 +468,17 @@ impl GitMe {
                         Err(e) => self.error = Some(e),
                     }
                 }
-                Msg::Diff(target, result) => {
-                    if let Some(repo) = &mut self.repo
+                Msg::Diff(path, target, result) => {
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
                         && let Some((open, diff)) = &mut repo.diff
                         && *open == target
                     {
                         *diff = Some(result);
                     }
                 }
-                Msg::Done(result) => {
+                Msg::Done(path, result) => {
                     self.busy = None;
-                    if let Some(repo) = &mut self.repo {
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
                         let committed = std::mem::take(&mut repo.committing);
                         if committed && result.is_ok() {
                             repo.message.clear();
@@ -395,7 +490,9 @@ impl GitMe {
                     if let Err(e) = result {
                         self.error = Some(e);
                     }
-                    self.refresh();
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
+                        Self::load(&self.worker, repo);
+                    }
                 }
                 Msg::Cloned(result) => {
                     self.busy = None;
@@ -438,6 +535,17 @@ impl GitMe {
             }
             if i.consume_shortcut(&command(Key::O)) {
                 acts.push(Action::VsCode);
+            }
+            if i.consume_shortcut(&command(Key::W)) && self.repo.is_some() {
+                acts.push(Action::CloseTab(self.active));
+            }
+            let tabs = self.others.len() + usize::from(self.repo.is_some());
+            if tabs > 1 {
+                if i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab)) {
+                    acts.push(Action::SwitchTab((self.active + tabs - 1) % tabs));
+                } else if i.consume_shortcut(&command(Key::Tab)) {
+                    acts.push(Action::SwitchTab((self.active + 1) % tabs));
+                }
             }
             if i.consume_key(Modifiers::NONE, Key::F5) || i.consume_shortcut(&command(Key::R)) {
                 acts.push(Action::Refresh);
@@ -483,7 +591,7 @@ impl GitMe {
                 let path = repo.path.clone();
                 self.worker.spawn(move || {
                     let diff = git::diff(&path, &target);
-                    Msg::Diff(target, diff)
+                    Msg::Diff(path, target, diff)
                 });
             }
             Action::CloseDiff => {
@@ -543,12 +651,8 @@ impl GitMe {
                     Err(e) => self.error = Some(e),
                 }
             }
-            Action::CloseRepo => {
-                self.repo = None;
-                self.settings.last = None;
-                self.settings.save();
-                ctx.send_viewport_cmd(egui::ViewportCommand::Title("GitMe".into()));
-            }
+            Action::CloseTab(index) => self.close_tab(ctx, index),
+            Action::SwitchTab(index) => self.switch_tab(ctx, index),
             Action::Clone(url, dest) => {
                 if self.busy.is_some() {
                     return;
@@ -614,6 +718,104 @@ impl GitMe {
         }
         self.settings.save();
         self.refresh();
+    }
+
+    fn tab_bar(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
+        let paths = self.tab_paths();
+        if paths.is_empty() {
+            return;
+        }
+        let bar = ui.visuals().extreme_bg_color;
+        egui::Panel::top("tabs")
+            .frame(egui::Frame::new().fill(bar).inner_margin(egui::Margin {
+                left: 6,
+                right: 6,
+                top: 5,
+                bottom: 0,
+            }))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    for (i, path) in paths.iter().enumerate() {
+                        let name = path
+                            .file_name()
+                            .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+                        let active = i == self.active;
+                        let visuals = ui.visuals();
+                        let color = if active {
+                            visuals.strong_text_color()
+                        } else {
+                            visuals.weak_text_color()
+                        };
+                        let galley = ui
+                            .painter()
+                            .layout_no_wrap(name, egui::FontId::proportional(13.0), color);
+                        let size = egui::vec2((galley.size().x + 44.0).min(220.0), 28.0);
+                        let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+                        let hovered = ui.rect_contains_pointer(rect);
+                        let painter = ui.painter_at(rect);
+                        let fill = if active {
+                            ui.visuals().panel_fill
+                        } else if hovered {
+                            ui.visuals().widgets.hovered.weak_bg_fill
+                        } else {
+                            bar
+                        };
+                        painter.rect_filled(
+                            rect,
+                            egui::CornerRadius {
+                                nw: 6,
+                                ne: 6,
+                                sw: 0,
+                                se: 0,
+                            },
+                            fill,
+                        );
+                        if active {
+                            let line = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), 2.0));
+                            painter.rect_filled(line, 1.0, egui::Color32::from_rgb(94, 174, 255));
+                        }
+                        let text_clip =
+                            egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 26.0, rect.bottom()));
+                        painter.with_clip_rect(text_clip).galley(
+                            egui::pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0),
+                            galley,
+                            color,
+                        );
+                        let close = egui::Rect::from_center_size(
+                            egui::pos2(rect.right() - 14.0, rect.center().y),
+                            egui::vec2(18.0, 18.0),
+                        );
+                        let close_resp = ui.interact(close, resp.id.with("close"), egui::Sense::click());
+                        if active || hovered {
+                            if close_resp.hovered() {
+                                painter.rect_filled(close, 4.0, ui.visuals().widgets.hovered.bg_fill);
+                            }
+                            let c = close.center();
+                            let stroke = egui::Stroke::new(1.4, color);
+                            painter.line_segment([c + egui::vec2(-3.5, -3.5), c + egui::vec2(3.5, 3.5)], stroke);
+                            painter.line_segment([c + egui::vec2(-3.5, 3.5), c + egui::vec2(3.5, -3.5)], stroke);
+                        }
+                        if close_resp.clicked() || resp.middle_clicked() {
+                            acts.push(Action::CloseTab(i));
+                        } else if resp.clicked() {
+                            acts.push(Action::SwitchTab(i));
+                        }
+                        resp.on_hover_text(tilde(path));
+                    }
+                    let add = ui.add_sized([28.0, 28.0], egui::Button::new("+").frame(false));
+                    if hint(
+                        add,
+                        "New tab  (Ctrl+P)",
+                        "Find and open another repository in a new tab.",
+                        None,
+                    )
+                    .clicked()
+                    {
+                        acts.push(Action::Palette);
+                    }
+                });
+            });
     }
 
     fn toolbar(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
@@ -795,8 +997,8 @@ impl GitMe {
                 }
             }
         });
-        if self.repo.is_some() && ui.button("Close repository").clicked() {
-            acts.push(Action::CloseRepo);
+        if self.repo.is_some() && ui.button("Close tab    Ctrl+W").clicked() {
+            acts.push(Action::CloseTab(self.active));
         }
     }
 
@@ -933,6 +1135,7 @@ impl eframe::App for GitMe {
 
         let mut acts = Vec::new();
         self.shortcuts(&ctx, &mut acts);
+        self.tab_bar(ui, &mut acts);
         self.toolbar(ui, &mut acts);
         self.status_bar(ui);
         self.error_bar(ui);

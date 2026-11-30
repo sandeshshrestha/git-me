@@ -6,10 +6,10 @@ use eframe::egui;
 use crate::git::{CommitDetail, Diff, DiffTarget, Snapshot};
 
 pub enum Msg {
-    Snapshot(u64, Result<Snapshot, String>),
-    Detail(String, Result<CommitDetail, String>),
-    Diff(DiffTarget, Result<Diff, String>),
-    Done(Result<(), String>),
+    Snapshot(PathBuf, u64, Result<Snapshot, String>),
+    Detail(PathBuf, String, Result<CommitDetail, String>),
+    Diff(PathBuf, DiffTarget, Result<Diff, String>),
+    Done(PathBuf, Result<(), String>),
     Cloned(Result<PathBuf, String>),
     Scanned(Vec<PathBuf>),
 }

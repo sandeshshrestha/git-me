@@ -50,6 +50,7 @@ impl Hidden {
 pub struct Settings {
     pub recent: Vec<PathBuf>,
     pub last: Option<PathBuf>,
+    pub tabs: Vec<PathBuf>,
     pub theme: Theme,
     pub hidden: HashMap<PathBuf, Hidden>,
 }
