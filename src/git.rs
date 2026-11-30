@@ -147,6 +147,7 @@ pub struct Snapshot {
     pub submodules: Vec<Submodule>,
     pub status: Status,
     pub state: RepoState,
+    pub progress: Option<Progress>,
     pub commits: Vec<Commit>,
     pub graph: Vec<Row>,
     pub lanes: usize,
@@ -233,6 +234,7 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         submodules,
         status,
         state: repo_state(git_dir),
+        progress: progress(git_dir),
         more: commits.len() >= limit,
         commits,
         graph,
@@ -240,7 +242,31 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
     })
 }
 
-fn repo_state(git_dir: &Path) -> RepoState {
+pub struct Progress {
+    pub step: Option<(usize, usize)>,
+    pub left: Option<usize>,
+    pub stopped_at: Option<String>,
+}
+
+pub fn progress(git_dir: &Path) -> Option<Progress> {
+    let read = |name: &str| std::fs::read_to_string(git_dir.join(name)).ok();
+    let number = |name: &str| read(name).and_then(|n| n.trim().parse().ok());
+    let stopped_at = ["REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]
+        .iter()
+        .find_map(|name| read(name))
+        .map(|hash| hash.trim().chars().take(7).collect());
+    let step = number("rebase-merge/msgnum")
+        .zip(number("rebase-merge/end"))
+        .or_else(|| number("rebase-apply/next").zip(number("rebase-apply/last")));
+    let left = read("sequencer/todo").map(|todo| {
+        todo.lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .count()
+    });
+    (step.is_some() || left.is_some() || stopped_at.is_some()).then_some(Progress { step, left, stopped_at })
+}
+
+pub fn repo_state(git_dir: &Path) -> RepoState {
     if git_dir.join("rebase-merge").exists() || git_dir.join("rebase-apply").exists() {
         RepoState::Rebasing
     } else if git_dir.join("MERGE_HEAD").exists() {

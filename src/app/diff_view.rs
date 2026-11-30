@@ -5,7 +5,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, v
 
 use super::details::status_color;
 use super::{Action, Dialog, Repo, git_action};
-use crate::git::{Diff, DiffTarget, LineKind};
+use crate::git::{Diff, DiffTarget, LineKind, RepoState};
 
 const LINE: f32 = 18.0;
 const STAGE: &[&str] = &["apply", "--cached", "--recount", "--whitespace=nowarn", "-"];
@@ -50,8 +50,10 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
         diff: open,
         picked,
         anchor,
+        snap,
         ..
     } = repo;
+    let rebasing = snap.state == RepoState::Rebasing;
     let Some((target, diff)) = open.as_ref() else { return };
     let file = target.file();
     let patchable = matches!(diff, Some(Ok(d)) if d.patchable);
@@ -107,14 +109,22 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
                             }
                             if ui
                                 .button("Use theirs")
-                                .on_hover_text("Take the incoming version")
+                                .on_hover_text(if rebasing {
+                                    "Keep the version from your commit being replayed"
+                                } else {
+                                    "Take the incoming version"
+                                })
                                 .clicked()
                             {
                                 acts.push(git_action(&["checkout", "--theirs", "--", path]));
                             }
                             if ui
                                 .button("Use ours")
-                                .on_hover_text("Keep the current branch's version")
+                                .on_hover_text(if rebasing {
+                                    "Keep the version from the branch you're rebasing onto"
+                                } else {
+                                    "Keep the current branch's version"
+                                })
                                 .clicked()
                             {
                                 acts.push(git_action(&["checkout", "--ours", "--", path]));

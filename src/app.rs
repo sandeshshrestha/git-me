@@ -6,11 +6,11 @@ mod icons;
 mod palette;
 mod sidebar;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText};
 use notify::Watcher;
@@ -143,6 +143,10 @@ pub struct GitMe {
     scanning: bool,
     error: Option<String>,
     busy: Option<String>,
+    queue: VecDeque<(PathBuf, Vec<String>, Option<String>)>,
+    busy_since: Instant,
+    busy_progress: Option<git::Progress>,
+    busy_polled: Instant,
     git_version: Option<String>,
     focused: bool,
 }
@@ -237,6 +241,10 @@ impl GitMe {
             scanning: false,
             error: None,
             busy: None,
+            queue: VecDeque::new(),
+            busy_since: Instant::now(),
+            busy_progress: None,
+            busy_polled: Instant::now(),
             focused: true,
         };
         let last = app.settings.last.clone();
@@ -394,13 +402,20 @@ impl GitMe {
     }
 
     fn git(&mut self, args: Vec<String>, input: Option<String>) {
-        let Some(repo) = &self.repo else { return };
+        if let Some(repo) = &self.repo {
+            self.run_git(repo.path.clone(), args, input);
+        }
+    }
+
+    fn run_git(&mut self, path: PathBuf, args: Vec<String>, input: Option<String>) {
         if self.busy.is_some() {
+            self.queue.push_back((path, args, input));
             return;
         }
         let label = format!("git {}", args.join(" "));
         self.busy = Some(label.lines().next().unwrap_or_default().chars().take(80).collect());
-        let path = repo.path.clone();
+        self.busy_since = Instant::now();
+        self.busy_progress = None;
         self.worker.spawn(move || {
             let result = match input {
                 Some(input) => git::run_with_input(&path, &args, &input),
@@ -490,11 +505,17 @@ impl GitMe {
                         repo.reload_diff =
                             matches!(repo.diff, Some((DiffTarget::Staged(_) | DiffTarget::Unstaged(_), _)));
                     }
-                    if let Err(e) = result {
-                        self.error = Some(e);
-                    }
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
+                        let paused = git::repo_state(&repo.git_dir) != RepoState::Clean;
+                        if let Err(e) = result
+                            && !paused
+                        {
+                            self.error = Some(e);
+                        }
                         Self::load(&self.worker, repo);
+                    }
+                    if let Some((path, args, input)) = self.queue.pop_front() {
+                        self.run_git(path, args, input);
                     }
                 }
                 Msg::Cloned(result) => {
@@ -671,6 +692,8 @@ impl GitMe {
                     return;
                 }
                 self.busy = Some(format!("Cloning {url}"));
+                self.busy_since = Instant::now();
+                self.busy_progress = None;
                 self.worker.spawn(move || {
                     let parent = dest.parent().map(Path::to_path_buf).unwrap_or_default();
                     let result = git::run(
@@ -959,11 +982,7 @@ impl GitMe {
                         if terminal.clicked() {
                             acts.push(Action::Terminal);
                         }
-                        if let Some(busy) = &self.busy {
-                            ui.separator();
-                            ui.weak(busy);
-                            ui.spinner();
-                        } else if repo.loading {
+                        if self.busy.is_some() || repo.loading {
                             ui.spinner();
                         }
                     });
@@ -1073,17 +1092,82 @@ impl GitMe {
         }
     }
 
-    fn state_banner(ui: &mut egui::Ui, state: RepoState, acts: &mut Vec<Action>) {
-        let (what, cont, abort): (&str, &[&str], &[&str]) = match state {
+    fn busy_banner(&mut self, ui: &mut egui::Ui) {
+        let Some(label) = &self.busy else { return };
+        if self.busy_since.elapsed() < Duration::from_millis(300) {
+            return;
+        }
+        if self.busy_polled.elapsed() > Duration::from_millis(250) {
+            self.busy_polled = Instant::now();
+            self.busy_progress = self.repo.as_ref().and_then(|r| git::progress(&r.git_dir));
+        }
+        let progress = self.busy_progress.as_ref();
+        egui::Panel::top("busy")
+            .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    match progress.and_then(|p| p.step) {
+                        Some((done, total)) => {
+                            ui.label(RichText::new(format!("Rebasing commit {done} of {total}")).strong());
+                            ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).desired_width(240.0));
+                        }
+                        None => match progress.and_then(|p| p.left) {
+                            Some(left) => {
+                                ui.label(RichText::new(format!("Applying commits, {left} left")).strong());
+                            }
+                            None => {
+                                ui.label(RichText::new(label.as_str()).strong());
+                            }
+                        },
+                    }
+                    ui.weak("Working… you can keep browsing, actions are paused until it finishes.");
+                });
+            });
+    }
+
+    fn state_banner(ui: &mut egui::Ui, snap: &Snapshot, acts: &mut Vec<Action>) {
+        let (what, cont, skip, abort): (&str, &[&str], &[&str], &[&str]) = match snap.state {
             RepoState::Clean => return,
-            RepoState::Merging => ("Merge", &["commit", "--no-edit"], &["merge", "--abort"]),
-            RepoState::Rebasing => ("Rebase", &["rebase", "--continue"], &["rebase", "--abort"]),
+            RepoState::Merging => ("Merge", &["commit", "--no-edit"], &[], &["merge", "--abort"]),
+            RepoState::Rebasing => (
+                "Rebase",
+                &["rebase", "--continue"],
+                &["rebase", "--skip"],
+                &["rebase", "--abort"],
+            ),
             RepoState::CherryPicking => (
                 "Cherry-pick",
                 &["cherry-pick", "--continue"],
+                &["cherry-pick", "--skip"],
                 &["cherry-pick", "--abort"],
             ),
-            RepoState::Reverting => ("Revert", &["revert", "--continue"], &["revert", "--abort"]),
+            RepoState::Reverting => (
+                "Revert",
+                &["revert", "--continue"],
+                &["revert", "--skip"],
+                &["revert", "--abort"],
+            ),
+        };
+        let progress = snap.progress.as_ref();
+        let mut title = format!("{what} paused");
+        if let Some((done, total)) = progress.and_then(|p| p.step) {
+            title += &format!(" at commit {done} of {total}");
+        }
+        if let Some(hash) = progress.and_then(|p| p.stopped_at.as_deref()) {
+            title += &format!(" ({hash})");
+        }
+        if let Some(more) = progress.and_then(|p| p.left).filter(|&left| left > 1) {
+            title += &format!(", {} more after this", more - 1);
+        }
+        let conflicts = snap.status.unstaged.iter().filter(|f| f.code == 'U').count();
+        let next = if conflicts > 0 {
+            format!(
+                "{conflicts} conflicted file{}: open each one, pick ours or theirs or edit it, then mark it resolved.",
+                if conflicts == 1 { "" } else { "s" }
+            )
+        } else {
+            "No conflicts left. Stage your changes and continue.".to_string()
         };
         let fill = if ui.visuals().dark_mode {
             egui::Color32::from_rgb(80, 62, 20)
@@ -1094,14 +1178,45 @@ impl GitMe {
             .frame(egui::Frame::new().fill(fill).inner_margin(8))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{what} in progress.")).strong());
-                    ui.label("Resolve conflicts, stage the files, then continue.");
-                    if ui.button("Continue").clicked() {
-                        acts.push(git_action(cont));
-                    }
-                    if ui.button("Abort").clicked() {
-                        acts.push(confirm(format!("Abort the {}?", what.to_lowercase()), abort));
-                    }
+                    ui.label(RichText::new(title).strong());
+                    ui.label(next);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let abort_text = format!("Abort the {} and go back to where you started?", what.to_lowercase());
+                        if hint(
+                            ui.button("Abort"),
+                            "Abort",
+                            "Undo everything done so far and return to the state before you started.",
+                            Some(&abort.join(" ")),
+                        )
+                        .clicked()
+                        {
+                            acts.push(confirm(abort_text, abort));
+                        }
+                        if !skip.is_empty()
+                            && hint(
+                                ui.button("Skip commit"),
+                                "Skip commit",
+                                "Drop this commit and carry on with the next one.",
+                                Some(&skip.join(" ")),
+                            )
+                            .clicked()
+                        {
+                            acts.push(confirm("Skip this commit? Its changes will not be applied.", skip));
+                        }
+                        let ready = conflicts == 0;
+                        let resp = ui.add_enabled(ready, egui::Button::new("Continue"));
+                        if hint(
+                            resp,
+                            "Continue",
+                            "Commit the resolved changes and carry on.",
+                            Some(&cont.join(" ")),
+                        )
+                        .on_disabled_hover_text("Resolve and mark every conflicted file first.")
+                        .clicked()
+                        {
+                            acts.push(git_action(cont));
+                        }
+                    });
                 });
             });
     }
@@ -1167,12 +1282,13 @@ impl eframe::App for GitMe {
         self.shortcuts(&ctx, &mut acts);
         self.tab_bar(ui, &mut acts);
         self.toolbar(ui, &mut acts);
+        self.busy_banner(ui);
         self.status_bar(ui);
         self.error_bar(ui);
 
         let busy = self.busy.is_some();
         if let Some(repo) = &mut self.repo {
-            Self::state_banner(ui, repo.snap.state, &mut acts);
+            Self::state_banner(ui, &repo.snap, &mut acts);
             egui::Panel::left("sidebar")
                 .resizable(true)
                 .default_size(220.0)

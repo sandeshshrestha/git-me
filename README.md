@@ -47,8 +47,11 @@ every month. GitMe is a single native binary written in Rust:
 - Clone and create repositories
 - Open several repositories side by side in tabs; GitMe reopens them next time
 - Submodules in the sidebar; double-click one to open it in its own tab
-- Merge, rebase and cherry-pick conflicts: your side and the incoming side are highlighted in different
-  colors, and you can use ours, use theirs or mark a file resolved, then continue or abort
+- Long rebases and cherry-picks show live progress (for example "Rebasing commit 972 of 1500")
+- When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped. Your
+  side and the incoming side are highlighted in different colors; use ours, use theirs or mark a file
+  resolved, then continue, skip that commit, or abort and go back to where you started
+- Clicks made while git is busy are queued and run in order instead of being dropped
 - Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or VS Code (`Ctrl+O`)
 - Refreshes automatically when the repository changes
