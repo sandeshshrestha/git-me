@@ -44,6 +44,8 @@ every month. GitMe is a single native binary written in Rust:
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
 - Stash, apply, pop and drop
 - Clone and create repositories
+- Open several repositories side by side in tabs; GitMe reopens them next time
+- Submodules in the sidebar; double-click one to open it in its own tab
 - Merge, rebase and cherry-pick conflicts: your side and the incoming side are highlighted in different
   colors, and you can use ours, use theirs or mark a file resolved, then continue or abort
 - Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
@@ -155,6 +157,8 @@ Open a repository from the start screen or the repository menu in the top left. 
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/Cmd + P` | Find and switch repositories: recent ones, plus Git repos up to 4 folders deep in your home folder. The last entry, **Browse for a folder…**, opens any other repository |
+| `Ctrl/Cmd + Tab` / `Ctrl/Cmd + Shift + Tab` | Next / previous tab |
+| `Ctrl/Cmd + W` | Close the tab |
 | `Ctrl/Cmd + T` | Open the repository in a terminal |
 | `Ctrl/Cmd + O` | Open the repository in VS Code |
 | `Ctrl/Cmd + Enter` | Commit |
@@ -209,8 +213,6 @@ on every push to `main`. Turn it on once under **Settings → Pages → Source: 
 
 - File history and blame
 - Interactive rebase
-- Submodules
-- Multiple repositories in tabs
 
 ## Contributing
 

@@ -122,6 +122,11 @@ pub struct Stash {
     pub subject: String,
 }
 
+pub struct Submodule {
+    pub path: String,
+    pub ready: bool,
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum RepoState {
     #[default]
@@ -139,6 +144,7 @@ pub struct Snapshot {
     pub refs: Vec<Ref>,
     pub remotes: Vec<String>,
     pub stashes: Vec<Stash>,
+    pub submodules: Vec<Submodule>,
     pub status: Status,
     pub state: RepoState,
     pub commits: Vec<Commit>,
@@ -195,6 +201,28 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         commits
     };
     let (graph, lanes) = graph::layout(&commits);
+    let submodules = if repo.join(".gitmodules").is_file() {
+        run(
+            repo,
+            &[
+                "config",
+                "--file",
+                ".gitmodules",
+                "--get-regexp",
+                r"^submodule\..*\.path$",
+            ],
+        )
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .map(|(_, path)| Submodule {
+            path: path.to_string(),
+            ready: repo.join(path).join(".git").exists(),
+        })
+        .collect()
+    } else {
+        Vec::new()
+    };
 
     Ok(Snapshot {
         head,
@@ -202,6 +230,7 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         refs,
         remotes,
         stashes,
+        submodules,
         status,
         state: repo_state(git_dir),
         more: commits.len() >= limit,

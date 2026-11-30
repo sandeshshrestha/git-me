@@ -206,6 +206,56 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                 }
             });
 
+        if !snap.submodules.is_empty() {
+            CollapsingHeader::new(RichText::new(format!("Submodules  {}", snap.submodules.len())).strong())
+                .default_open(true)
+                .show(ui, |ui| {
+                    for module in &snap.submodules {
+                        let text = if module.ready {
+                            module.path.clone()
+                        } else {
+                            format!("{}  (not initialized)", module.path)
+                        };
+                        let (resp, _) = item(
+                            ui,
+                            Item {
+                                text: &text,
+                                current: false,
+                                selected: false,
+                                eye: None,
+                                track: (0, 0),
+                            },
+                        );
+                        let path = repo.path.join(&module.path);
+                        let update = || git_action(&["submodule", "update", "--init", "--", &module.path]);
+                        if resp.double_clicked() {
+                            acts.push(if module.ready {
+                                Action::OpenRepo(path.clone())
+                            } else {
+                                update()
+                            });
+                        }
+                        let tip = if module.ready {
+                            "Double-click to open in a new tab"
+                        } else {
+                            "Double-click to initialize"
+                        };
+                        resp.on_hover_text(tip).context_menu(|ui| {
+                            if module.ready && ui.button("Open in new tab").clicked() {
+                                acts.push(Action::OpenRepo(path.clone()));
+                            }
+                            let label = if module.ready { "Update" } else { "Initialize" };
+                            if ui.button(label).clicked() {
+                                acts.push(update());
+                            }
+                            if ui.button("Copy path").clicked() {
+                                ui.ctx().copy_text(module.path.clone());
+                            }
+                        });
+                    }
+                });
+        }
+
         let stashes_hidden = hidden.hides_stash("*");
         CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id("stashes"), true)
             .show_header(ui, |ui| {
