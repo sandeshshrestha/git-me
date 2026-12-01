@@ -181,7 +181,12 @@ fn blame(ui: &mut egui::Ui, repo: &Repo, lines: &[crate::git::BlameLine], acts: 
                 let visuals = ui.visuals();
                 let gutter_rect = Rect::from_min_size(rect.min, vec2(gutter, LINE));
                 if selected == Some(line.hash.as_str()) {
-                    painter.rect_filled(rect, 0.0, visuals.selection.bg_fill.gamma_multiply(0.5));
+                    painter.rect_filled(rect, 0.0, visuals.selection.bg_fill.gamma_multiply(0.18));
+                    painter.rect_filled(
+                        Rect::from_min_size(rect.min, vec2(3.0, LINE)),
+                        0.0,
+                        visuals.selection.bg_fill,
+                    );
                 } else if odd {
                     painter.rect_filled(rect, 0.0, shade);
                 }
