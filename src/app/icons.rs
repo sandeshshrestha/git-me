@@ -47,6 +47,25 @@ pub fn pencil(p: &Painter, c: Pos2, color: Color32) {
     p.add(Shape::convex_polygon(tip, color, Stroke::NONE));
 }
 
+pub fn sparkle(p: &Painter, c: Pos2, color: Color32) {
+    let star = |center: Pos2, r: f32| {
+        let w = r * 0.28;
+        let points = vec![
+            center + vec2(0.0, -r),
+            center + vec2(w, -w),
+            center + vec2(r, 0.0),
+            center + vec2(w, w),
+            center + vec2(0.0, r),
+            center + vec2(-w, w),
+            center + vec2(-r, 0.0),
+            center + vec2(-w, -w),
+        ];
+        p.add(Shape::convex_polygon(points, color, Stroke::NONE));
+    };
+    star(c + vec2(-1.5, 1.5), 6.5);
+    star(c + vec2(5.0, -5.0), 3.2);
+}
+
 pub fn eye(p: &Painter, c: Pos2, color: Color32, crossed: bool) {
     let stroke = Stroke::new(1.3, color);
     let mut outline: Vec<Pos2> = (0..=12)

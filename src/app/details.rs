@@ -1,6 +1,6 @@
 use eframe::egui::{self, Align2, Color32, FontId, Key, Modifiers, Rect, RichText, Sense, pos2, vec2};
 
-use super::{Action, Repo, Selection, confirm, git_action};
+use super::{Action, Repo, Selection, confirm, git_action, icons};
 use crate::git::{DiffTarget, FileChange, RepoState};
 
 pub fn status_color(code: char) -> Color32 {
@@ -109,9 +109,9 @@ fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, en
     clicked
 }
 
-pub fn show(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, acts: &mut Vec<Action>) {
+pub fn show(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, acts: &mut Vec<Action>) {
     match repo.selection.clone() {
-        Selection::Wip => working_tree(ui, repo, busy, acts),
+        Selection::Wip => working_tree(ui, repo, busy, ai_ready, acts),
         Selection::Commit(hash) => commit(ui, repo, &hash, acts),
     }
 }
@@ -197,19 +197,44 @@ fn commit(ui: &mut egui::Ui, repo: &Repo, hash: &str, acts: &mut Vec<Action>) {
     });
 }
 
-fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, acts: &mut Vec<Action>) {
+fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, acts: &mut Vec<Action>) {
     let staged = repo.snap.status.staged.len();
     egui::Panel::bottom("commit_box").show(ui, |ui| {
         ui.add_space(6.0);
         if repo.snap.state == RepoState::Merging && repo.message.is_empty() {
             ui.weak("Finishing a merge: leave the message empty and press Continue above to use the default message.");
         }
-        ui.add(
-            egui::TextEdit::multiline(&mut repo.message)
-                .hint_text("Commit message")
-                .desired_rows(4)
-                .desired_width(f32::INFINITY),
-        );
+        ui.horizontal_top(|ui| {
+            let room = if ai_ready { 34.0 } else { 0.0 };
+            ui.add_enabled(
+                !repo.generating,
+                egui::TextEdit::multiline(&mut repo.message)
+                    .hint_text("Commit message")
+                    .desired_rows(4)
+                    .desired_width(ui.available_width() - room),
+            );
+            if !ai_ready {
+                return;
+            }
+            if repo.generating {
+                ui.add_sized([26.0, 26.0], egui::Spinner::new());
+                return;
+            }
+            let button = ui
+                .add_enabled(
+                    staged > 0,
+                    egui::Button::new("")
+                        .fill(Color32::from_rgb(110, 90, 230))
+                        .corner_radius(5.0)
+                        .min_size(vec2(26.0, 26.0)),
+                )
+                .on_hover_text("Generate a commit message from the staged changes with AI")
+                .on_disabled_hover_text("Stage some changes first");
+            icons::sparkle(ui.painter(), button.rect.center(), Color32::WHITE);
+            if button.clicked() {
+                acts.push(Action::Generate);
+            }
+        });
         ui.horizontal(|ui| {
             if ui.checkbox(&mut repo.amend, "Amend").changed() && repo.amend && repo.message.trim().is_empty() {
                 acts.push(Action::PrefillAmend);

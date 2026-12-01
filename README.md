@@ -42,6 +42,8 @@ every month. GitMe is a single native binary written in Rust:
 - Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
   per repository
 - Stage, unstage and discard whole files, single hunks or individual lines, then commit or amend
+- Optional AI commit messages from the staged diff, with any OpenAI-compatible API (OpenAI, Ollama,
+  Open WebUI and others), set up under **Settings**
 - Colored diffs with line numbers for commits, staged and unstaged changes
 - Fetch, pull and push (sets the upstream for new branches automatically). When git needs a username,
   password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still
@@ -205,7 +207,11 @@ Settings and the list of recent repositories are stored in your user config fold
 - The build workflows pin every third-party action to a full commit hash and check the SHA-256 of
   downloaded build tools.
 - GitMe makes no network requests of its own. The only connections are the fetches, pulls, pushes and
-  clones you start, made by your own git.
+  clones you start, made by your own git, and, if you set it up, the AI endpoint you choose, which is
+  contacted only when you click the generate button.
+- AI requests go over HTTPS (plain HTTP only to a model on your own computer) through the system
+  `curl`, with the API key passed on standard input so it never shows up in process listings. The key
+  is stored in GitMe's settings file, which only your user account can read.
 - Like the git command line, git itself still honours a repository's hooks and `.git/config`. Only open
   repositories you trust, the same as you would in a terminal.
 

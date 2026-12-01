@@ -16,11 +16,12 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText};
 use notify::Watcher;
 
+use crate::ai;
 use crate::askpass;
 use crate::git::{self, CommitDetail, Diff, DiffTarget, RefKind, RepoState, Snapshot};
 use crate::launch;
 use crate::scan;
-use crate::settings::{Hidden, Settings, Theme};
+use crate::settings::{Ai, Hidden, Settings, Theme};
 use crate::worker::{Msg, Worker};
 
 const PAGE: usize = 2000;
@@ -58,6 +59,9 @@ enum Action {
     Theme(Theme),
     SetMarks(BTreeSet<String>),
     OpenSearch,
+    Generate,
+    TestAi(Ai),
+    SaveAi(Ai),
     FileHistory(String),
     Blame(String, Option<String>),
     CloseFileView,
@@ -73,6 +77,9 @@ enum Action {
 enum Dialog {
     Settings {
         theme: Theme,
+        ai: Ai,
+        show_key: bool,
+        test: Option<Result<String, String>>,
     },
     Confirm {
         text: String,
@@ -117,6 +124,7 @@ struct Repo {
     anchor: Option<usize>,
     reload_diff: bool,
     marked: BTreeSet<String>,
+    generating: bool,
     search: Option<Search>,
     file_view: Option<FileView>,
     hidden: Hidden,
@@ -441,6 +449,7 @@ impl GitMe {
             anchor: None,
             reload_diff: false,
             marked: BTreeSet::new(),
+            generating: false,
             search: None,
             file_view: None,
             scroll_to: None,
@@ -610,6 +619,20 @@ impl GitMe {
                     self.found = Some(found);
                 }
                 Msg::Askpass(request) => self.prompts.push_back(request),
+                Msg::AiTest(result) => {
+                    if let Some(Dialog::Settings { test, .. }) = &mut self.dialog {
+                        *test = Some(result);
+                    }
+                }
+                Msg::Generated(path, result) => {
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
+                        repo.generating = false;
+                        match result {
+                            Ok(message) => repo.message = message,
+                            Err(e) => self.error = Some(e),
+                        }
+                    }
+                }
                 Msg::FileHistory(path, file, result) => {
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
                         && let Some(FileView::History { path, commits }) = &mut repo.file_view
@@ -788,6 +811,27 @@ impl GitMe {
             Action::CloseFileView => {
                 if let Some(repo) = &mut self.repo {
                     repo.file_view = None;
+                }
+            }
+            Action::Generate => {
+                let Some(repo) = &mut self.repo else { return };
+                if repo.generating || !self.settings.ai.configured() {
+                    return;
+                }
+                repo.generating = true;
+                let (path, settings) = (repo.path.clone(), self.settings.ai.clone());
+                self.worker.spawn(move || {
+                    let message = ai::commit_message(&path, &settings);
+                    Msg::Generated(path, message)
+                });
+            }
+            Action::TestAi(settings) => {
+                self.worker.spawn(move || Msg::AiTest(ai::test(&settings)));
+            }
+            Action::SaveAi(settings) => {
+                if self.settings.ai != settings {
+                    self.settings.ai = settings;
+                    self.settings.save();
                 }
             }
             Action::OpenSearch => {
@@ -1176,13 +1220,16 @@ impl GitMe {
         if hint(
             ui.add(small("Settings")),
             "Settings",
-            "Theme and keyboard shortcuts.",
+            "Theme, AI commit messages and keyboard shortcuts.",
             None,
         )
         .clicked()
         {
             acts.push(Action::Dialog(Dialog::Settings {
                 theme: self.settings.theme,
+                ai: self.settings.ai.clone(),
+                show_key: false,
+                test: None,
             }));
         }
         ui.separator();
@@ -1457,6 +1504,7 @@ impl eframe::App for GitMe {
         self.error_bar(ui);
 
         let busy = self.busy.is_some();
+        let ai_ready = self.settings.ai.configured();
         if let Some(repo) = &mut self.repo {
             Self::state_banner(ui, &repo.snap, &mut acts);
             egui::Panel::left("sidebar")
@@ -1467,7 +1515,7 @@ impl eframe::App for GitMe {
                 .resizable(true)
                 .default_size(340.0)
                 .min_size(260.0)
-                .show(ui, |ui| details::show(ui, repo, busy, &mut acts));
+                .show(ui, |ui| details::show(ui, repo, busy, ai_ready, &mut acts));
             egui::CentralPanel::default()
                 .frame(egui::Frame::central_panel(ui.style()).inner_margin(0))
                 .show(ui, |ui| {

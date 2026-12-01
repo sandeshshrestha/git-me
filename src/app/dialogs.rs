@@ -3,9 +3,11 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Key, RichText};
 
-use super::{Action, Dialog, short};
+use super::{Action, Dialog, icons, short};
 use crate::askpass::Request;
 use crate::settings::Theme;
+
+const TESTING: &str = "Testing…";
 
 fn buttons(ui: &mut egui::Ui, ok: &str, enabled: bool) -> Option<bool> {
     let mut result = None;
@@ -140,7 +142,13 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     })
                 });
             }
-            Dialog::Settings { theme } => {
+            Dialog::Settings {
+                theme,
+                ai,
+                show_key,
+                test,
+            } => {
+                ui.set_width(560.0);
                 ui.label(RichText::new("Settings").strong().size(15.0));
                 ui.add_space(8.0);
                 ui.label(RichText::new("Theme").strong());
@@ -154,6 +162,80 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                             *theme = choice;
                             acts.push(Action::Theme(choice));
                         }
+                    }
+                });
+                ui.add_space(14.0);
+                ui.label(RichText::new("AI commit messages").strong());
+                ui.weak(
+                    "Optional. Works with any OpenAI-compatible API. When you click the sparkle button in the \
+                     commit box, the staged diff is sent to this endpoint; nothing is sent otherwise.",
+                );
+                ui.add_space(6.0);
+                egui::Grid::new("ai")
+                    .num_columns(2)
+                    .spacing([12.0, 6.0])
+                    .show(ui, |ui| {
+                        ui.label("API endpoint URL");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut ai.endpoint)
+                                .hint_text("https://api.openai.com/v1")
+                                .desired_width(380.0),
+                        );
+                        ui.end_row();
+                        ui.label("Model");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut ai.model)
+                                .hint_text("gpt-4o-mini")
+                                .desired_width(380.0),
+                        );
+                        ui.end_row();
+                        ui.label("Max input tokens");
+                        ui.add(
+                            egui::DragValue::new(&mut ai.max_tokens)
+                                .range(1_000..=1_000_000)
+                                .speed(100),
+                        );
+                        ui.end_row();
+                        ui.label("API key");
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut ai.api_key)
+                                    .password(!*show_key)
+                                    .hint_text("Leave empty for local models")
+                                    .desired_width(340.0),
+                            );
+                            let (rect, eye) = ui.allocate_exact_size(egui::vec2(24.0, 20.0), egui::Sense::click());
+                            icons::eye(ui.painter(), rect.center(), ui.visuals().text_color(), !*show_key);
+                            if eye
+                                .on_hover_text(if *show_key { "Hide key" } else { "Show key" })
+                                .clicked()
+                            {
+                                *show_key = !*show_key;
+                            }
+                        });
+                        ui.end_row();
+                    });
+                ui.add_space(4.0);
+                ui.weak("Stored only in GitMe's settings file, readable by your user account alone.");
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let testing = matches!(test, Some(Ok(t)) if t == TESTING);
+                    let ready = !ai.endpoint.trim().is_empty() && !testing;
+                    if ui.add_enabled(ready, egui::Button::new("Test connection")).clicked() {
+                        *test = Some(Ok(TESTING.into()));
+                        acts.push(Action::TestAi(ai.clone()));
+                    }
+                    match test {
+                        Some(Ok(t)) if t == TESTING => {
+                            ui.spinner();
+                        }
+                        Some(Ok(message)) => {
+                            ui.colored_label(egui::Color32::from_rgb(108, 192, 112), message.as_str());
+                        }
+                        Some(Err(e)) => {
+                            ui.colored_label(ui.visuals().error_fg_color, e.as_str());
+                        }
+                        None => {}
                     }
                 });
                 ui.add_space(14.0);
@@ -219,6 +301,9 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
         done = Some(None);
     }
     if let Some(action) = done {
+        if let Some(Dialog::Settings { ai, .. }) = dialog.as_ref() {
+            acts.push(Action::SaveAi(ai.clone()));
+        }
         acts.extend(action);
         *dialog = None;
     }

@@ -45,6 +45,32 @@ impl Hidden {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ai {
+    pub endpoint: String,
+    pub model: String,
+    pub max_tokens: u32,
+    pub api_key: String,
+}
+
+impl Default for Ai {
+    fn default() -> Self {
+        Self {
+            endpoint: String::new(),
+            model: String::new(),
+            max_tokens: 10_000,
+            api_key: String::new(),
+        }
+    }
+}
+
+impl Ai {
+    pub fn configured(&self) -> bool {
+        !self.endpoint.trim().is_empty() && !self.model.trim().is_empty()
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -53,6 +79,7 @@ pub struct Settings {
     pub tabs: Vec<PathBuf>,
     pub theme: Theme,
     pub hidden: HashMap<PathBuf, Hidden>,
+    pub ai: Ai,
 }
 
 fn file() -> Option<PathBuf> {
@@ -72,8 +99,19 @@ impl Settings {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Ok(json) = serde_json::to_vec_pretty(self) {
-            let _ = std::fs::write(path, json);
+        let Ok(json) = serde_json::to_vec_pretty(self) else {
+            return;
+        };
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+            options.mode(0o600);
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        }
+        if let Ok(mut file) = options.open(&path) {
+            let _ = std::io::Write::write_all(&mut file, &json);
         }
     }
 
