@@ -27,7 +27,7 @@ pub enum Msg {
     Reworded(PathBuf, Result<String, String>),
     RebasePlan(PathBuf, Result<crate::git::RebasePlan, String>),
     Avatar(String, Option<egui::ColorImage>),
-    Progress(String),
+    Progress(Option<PathBuf>, String),
 }
 
 pub struct Worker {
@@ -55,10 +55,10 @@ impl Worker {
         self.tx.clone()
     }
 
-    pub fn reporter(&self) -> impl Fn(&str) + Send + 'static {
+    pub fn reporter(&self, path: Option<PathBuf>) -> impl Fn(&str) + Send + 'static {
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         move |line| {
-            let _ = tx.send(Msg::Progress(line.to_string()));
+            let _ = tx.send(Msg::Progress(path.clone(), line.to_string()));
             ctx.request_repaint();
         }
     }

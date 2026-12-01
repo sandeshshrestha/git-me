@@ -153,6 +153,8 @@ struct Repo {
     scroll_y: f32,
     shown_rows: usize,
     view_h: f32,
+    busy: Option<Busy>,
+    queue: VecDeque<(Vec<String>, Option<String>)>,
     dirty: Arc<AtomicBool>,
     index_dirty: Arc<AtomicBool>,
     _watcher: Option<notify::RecommendedWatcher>,
@@ -224,6 +226,26 @@ struct Search {
     seeking: bool,
 }
 
+struct Busy {
+    label: String,
+    since: Instant,
+    polled: Instant,
+    progress: Option<git::Progress>,
+    transfer: Option<String>,
+}
+
+impl Busy {
+    fn new(label: String) -> Self {
+        Self {
+            label,
+            since: Instant::now(),
+            polled: Instant::now(),
+            progress: None,
+            transfer: None,
+        }
+    }
+}
+
 struct Palette {
     query: String,
     selected: usize,
@@ -240,12 +262,7 @@ pub struct GitMe {
     found: Option<Vec<PathBuf>>,
     scanning: bool,
     error: Option<String>,
-    busy: Option<String>,
-    queue: VecDeque<(PathBuf, Vec<String>, Option<String>)>,
-    busy_since: Instant,
-    busy_progress: Option<git::Progress>,
-    transfer: Option<String>,
-    busy_polled: Instant,
+    cloning: Option<Busy>,
     git_version: Option<String>,
     focused: bool,
     restoring: bool,
@@ -360,12 +377,7 @@ impl GitMe {
             found: None,
             scanning: false,
             error: None,
-            busy: None,
-            queue: VecDeque::new(),
-            busy_since: Instant::now(),
-            busy_progress: None,
-            transfer: None,
-            busy_polled: Instant::now(),
+            cloning: None,
             focused: true,
             restoring: true,
             prompts: VecDeque::new(),
@@ -527,6 +539,8 @@ impl GitMe {
             scroll_y: 0.0,
             shown_rows: 0,
             view_h: 0.0,
+            busy: None,
+            queue: VecDeque::new(),
             dirty,
         });
         self.error = None;
@@ -572,23 +586,23 @@ impl GitMe {
     }
 
     fn git(&mut self, args: Vec<String>, input: Option<String>) {
-        if let Some(repo) = &self.repo {
-            self.run_git(repo.path.clone(), args, input);
+        if let Some(repo) = &mut self.repo {
+            Self::run_git(&self.worker, repo, args, input);
         }
     }
 
-    fn run_git(&mut self, path: PathBuf, args: Vec<String>, input: Option<String>) {
-        if self.busy.is_some() {
-            self.queue.push_back((path, args, input));
+    fn run_git(worker: &Worker, repo: &mut Repo, args: Vec<String>, input: Option<String>) {
+        if repo.busy.is_some() {
+            repo.queue.push_back((args, input));
             return;
         }
         let label = format!("git {}", args.join(" "));
-        self.busy = Some(label.lines().next().unwrap_or_default().chars().take(80).collect());
-        self.busy_since = Instant::now();
-        self.busy_progress = None;
-        self.transfer = None;
-        let report = self.worker.reporter();
-        self.worker.spawn(move || {
+        repo.busy = Some(Busy::new(
+            label.lines().next().unwrap_or_default().chars().take(80).collect(),
+        ));
+        let path = repo.path.clone();
+        let report = worker.reporter(Some(path.clone()));
+        worker.spawn(move || {
             let result = match input {
                 Some(input) => git::run_with_input(&path, &args, &input),
                 None if args.iter().take(2).eq(["fetch", "--all"]) => {
@@ -705,9 +719,8 @@ impl GitMe {
                     }
                 }
                 Msg::Done(path, result) => {
-                    self.busy = None;
-                    self.transfer = None;
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
+                        repo.busy = None;
                         let committed = std::mem::take(&mut repo.committing);
                         if committed && result.is_ok() {
                             repo.message.clear();
@@ -725,14 +738,13 @@ impl GitMe {
                             self.error = Some(if cancelled { "Sign-in cancelled.".into() } else { e });
                         }
                         Self::load(&self.worker, repo);
-                    }
-                    if let Some((path, args, input)) = self.queue.pop_front() {
-                        self.run_git(path, args, input);
+                        if let Some((args, input)) = repo.queue.pop_front() {
+                            Self::run_git(&self.worker, repo, args, input);
+                        }
                     }
                 }
                 Msg::Cloned(result) => {
-                    self.busy = None;
-                    self.transfer = None;
+                    self.cloning = None;
                     match result {
                         Ok(path) => self.open(ctx, path),
                         Err(e) => self.error = Some(e),
@@ -757,9 +769,15 @@ impl GitMe {
                     }
                 }
                 Msg::Avatar(email, image) => self.avatars.loaded(ctx, email, image),
-                Msg::Progress(line) => {
-                    if self.busy.is_some() {
-                        self.transfer = Some(line);
+                Msg::Progress(path, line) => {
+                    let busy = match path {
+                        Some(path) => {
+                            Self::tab_mut(&mut self.repo, &mut self.others, &path).and_then(|r| r.busy.as_mut())
+                        }
+                        None => self.cloning.as_mut(),
+                    };
+                    if let Some(busy) = busy {
+                        busy.transfer = Some(line);
                     }
                 }
                 Msg::RebasePlan(path, result) => {
@@ -771,10 +789,9 @@ impl GitMe {
                     }
                 }
                 Msg::Reworded(path, result) => {
-                    self.busy = None;
-                    self.transfer = None;
                     let active = self.repo.as_ref().is_some_and(|r| r.path == path);
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
+                        repo.busy = None;
                         Self::load(&self.worker, repo);
                         match result {
                             Ok(new) => {
@@ -892,7 +909,7 @@ impl GitMe {
             self.git_version = git::version();
         }
         let Some(repo) = &self.repo else { return };
-        if repo.loading || self.busy.is_some() {
+        if repo.loading || repo.busy.is_some() {
             return;
         }
         let fresh = repo.loaded_at.elapsed() < Duration::from_secs(2);
@@ -1052,13 +1069,11 @@ impl GitMe {
                 });
             }
             Action::Reword(hash, message) => {
-                let Some(repo) = &self.repo else { return };
-                if self.busy.is_some() {
+                let Some(repo) = &mut self.repo else { return };
+                if repo.busy.is_some() {
                     return;
                 }
-                self.busy = Some("Editing commit message".into());
-                self.busy_since = Instant::now();
-                self.busy_progress = None;
+                repo.busy = Some(Busy::new("Editing commit message".into()));
                 let path = repo.path.clone();
                 self.worker.spawn(move || {
                     let result = git::reword(&path, &hash, &message);
@@ -1231,14 +1246,11 @@ impl GitMe {
             Action::CloseTab(index) => self.close_tab(ctx, index),
             Action::SwitchTab(index) => self.switch_tab(ctx, index),
             Action::Clone(url, dest) => {
-                if self.busy.is_some() {
+                if self.cloning.is_some() {
                     return;
                 }
-                self.busy = Some(format!("Cloning {url}"));
-                self.busy_since = Instant::now();
-                self.busy_progress = None;
-                self.transfer = None;
-                let report = self.worker.reporter();
+                self.cloning = Some(Busy::new(format!("Cloning {url}")));
+                let report = self.worker.reporter(None);
                 self.worker.spawn(move || {
                     let parent = dest.parent().map(Path::to_path_buf).unwrap_or_default();
                     let result = git::run_with_progress(
@@ -1250,7 +1262,7 @@ impl GitMe {
                             url.as_ref(),
                             dest.as_os_str(),
                         ],
-                        report,
+                        &report,
                     );
                     Msg::Cloned(result.map(|_| dest))
                 });
@@ -1435,7 +1447,7 @@ impl GitMe {
                 ui.horizontal(|ui| {
                     let Some(repo) = &self.repo else { return };
                     let snap = &repo.snap;
-                    let idle = self.busy.is_none();
+                    let idle = repo.busy.is_none();
                     let upstream = snap.branch.as_ref().and_then(|b| {
                         snap.refs.iter().find(|r| r.kind == RefKind::Local && &r.name == b)
                     });
@@ -1546,7 +1558,7 @@ impl GitMe {
                         }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if self.busy.is_some() || repo.loading {
+                        if repo.busy.is_some() || repo.loading {
                             ui.spinner();
                         }
                     });
@@ -1645,21 +1657,32 @@ impl GitMe {
     }
 
     fn busy_banner(&mut self, ui: &mut egui::Ui) {
-        let Some(label) = &self.busy else { return };
-        if self.busy_since.elapsed() < Duration::from_millis(300) {
+        let busy = if let Some(Repo {
+            busy: Some(busy),
+            git_dir,
+            ..
+        }) = &mut self.repo
+        {
+            if busy.polled.elapsed() > Duration::from_millis(250) {
+                busy.polled = Instant::now();
+                busy.progress = git::progress(git_dir);
+            }
+            &*busy
+        } else if let Some(busy) = &self.cloning {
+            busy
+        } else {
+            return;
+        };
+        if busy.since.elapsed() < Duration::from_millis(300) {
             return;
         }
-        if self.busy_polled.elapsed() > Duration::from_millis(250) {
-            self.busy_polled = Instant::now();
-            self.busy_progress = self.repo.as_ref().and_then(|r| git::progress(&r.git_dir));
-        }
-        let progress = self.busy_progress.as_ref();
+        let (label, progress) = (&busy.label, busy.progress.as_ref());
         egui::Panel::top("busy")
             .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(8))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    if let Some(line) = &self.transfer {
+                    if let Some(line) = &busy.transfer {
                         ui.label(RichText::new(label.as_str()).strong());
                         if let Some(done) = git::percent(line) {
                             ui.add(egui::ProgressBar::new(done).desired_width(200.0));
@@ -1867,10 +1890,10 @@ impl eframe::App for GitMe {
         self.status_bar(ui);
         self.error_bar(ui);
 
-        let busy = self.busy.is_some();
         let ai_ready = self.settings.ai.configured();
         let split = self.settings.split_diff;
         if let Some(repo) = &mut self.repo {
+            let busy = repo.busy.is_some();
             Self::state_banner(ui, &repo.snap, &mut acts);
             egui::Panel::left("sidebar")
                 .resizable(true)
