@@ -12,6 +12,7 @@ pub enum Msg {
     Done(PathBuf, Result<(), String>),
     Cloned(Result<PathBuf, String>),
     Scanned(Vec<PathBuf>),
+    FileSearch(PathBuf, String, Vec<String>),
     Askpass(crate::askpass::Request),
 }
 

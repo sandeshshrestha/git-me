@@ -31,6 +31,8 @@ every month. GitMe is a single native binary written in Rust:
 
 ## Features
 
+- Search history with `Ctrl/Cmd + F` by message, author, hash or file name, with matches highlighted
+  in the graph
 - Commit graph of all branches, remotes and tags, with colored lanes, author avatars and branch labels
   that show whether a branch exists locally, on a remote, or both
 - Sidebar with local branches, remote branches, tags and stashes
@@ -167,6 +169,7 @@ end of the tab strip. **Settings** next to them holds the theme. Then:
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/Cmd + P` | Find and switch repositories: recent ones, plus Git repos up to 4 folders deep in your home folder. The last entry, **Browse for a folder…**, opens any other repository |
+| `Ctrl/Cmd + F` | Search history; `Enter` / `Shift + Enter` for next / previous match |
 | `Ctrl/Cmd + Tab` / `Ctrl/Cmd + Shift + Tab` | Next / previous tab |
 | `Ctrl/Cmd + W` | Close the tab |
 | `Ctrl/Cmd + T` | Open the repository in a terminal |
@@ -174,7 +177,7 @@ end of the tab strip. **Settings** next to them holds the theme. Then:
 | `Ctrl/Cmd + Enter` | Commit |
 | `F5` | Refresh |
 | `↑` / `↓` | Move through commits |
-| `Esc` | Close the diff |
+| `Esc` | Close the diff or the search bar |
 | `Ctrl/Cmd + +` / `-` / `0` | Zoom in, out, reset |
 
 Settings and the list of recent repositories are stored in your user config folder

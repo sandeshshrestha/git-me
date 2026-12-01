@@ -6,7 +6,7 @@ mod icons;
 mod palette;
 mod sidebar;
 
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -56,6 +56,10 @@ enum Action {
     Palette,
     Theme(Theme),
     SetMarks(BTreeSet<String>),
+    OpenSearch,
+    SearchEdited,
+    SearchStep(bool),
+    Escape,
     ToggleLocal(String),
     ToggleRemote(String),
     ToggleTag(String),
@@ -109,6 +113,7 @@ struct Repo {
     anchor: Option<usize>,
     reload_diff: bool,
     marked: BTreeSet<String>,
+    search: Option<Search>,
     hidden: Hidden,
     scroll_to: Option<usize>,
     scroll_y: f32,
@@ -128,7 +133,37 @@ impl Repo {
             self.refs_at.entry(r.target.clone()).or_default().push(i);
         }
         self.snap = snap;
+        self.find();
     }
+
+    fn find(&mut self) {
+        let Some(search) = &mut self.search else { return };
+        let query = search.query.trim().to_lowercase();
+        search.matches.clear();
+        search.current = None;
+        if query.is_empty() {
+            return;
+        }
+        let has = |text: &str| text.to_lowercase().contains(&query);
+        for (i, commit) in self.snap.commits.iter().enumerate() {
+            if commit.hash.starts_with(&query)
+                || has(&commit.subject)
+                || has(&commit.body)
+                || has(&commit.author)
+                || search.files.contains(&commit.hash)
+            {
+                search.matches.push(i);
+            }
+        }
+    }
+}
+
+struct Search {
+    query: String,
+    files: HashSet<String>,
+    matches: Vec<usize>,
+    current: Option<usize>,
+    focus: bool,
 }
 
 struct Palette {
@@ -389,6 +424,7 @@ impl GitMe {
             anchor: None,
             reload_diff: false,
             marked: BTreeSet::new(),
+            search: None,
             scroll_to: None,
             scroll_y: 0.0,
             view_h: 0.0,
@@ -556,6 +592,19 @@ impl GitMe {
                     self.found = Some(found);
                 }
                 Msg::Askpass(request) => self.prompts.push_back(request),
+                Msg::FileSearch(path, name, hits) => {
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
+                        && let Some(search) = &mut repo.search
+                        && search.query.trim() == name
+                    {
+                        search.files = hits.into_iter().collect();
+                        let current = search.current.map(|c| search.matches[c]);
+                        repo.find();
+                        if let Some(search) = &mut repo.search {
+                            search.current = current.and_then(|i| search.matches.iter().position(|&m| m == i));
+                        }
+                    }
+                }
             }
         }
         if let Some(target) = reload {
@@ -588,6 +637,9 @@ impl GitMe {
             if i.consume_shortcut(&command(Key::O)) {
                 acts.push(Action::VsCode);
             }
+            if i.consume_shortcut(&command(Key::F)) {
+                acts.push(Action::OpenSearch);
+            }
             if i.consume_shortcut(&command(Key::W)) && self.repo.is_some() {
                 acts.push(Action::CloseTab(self.active));
             }
@@ -605,7 +657,7 @@ impl GitMe {
         });
         let modal_open = self.dialog.is_some() || self.palette.is_some() || !self.prompts.is_empty();
         if !modal_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            acts.push(Action::CloseDiff);
+            acts.push(Action::Escape);
         }
     }
 
@@ -660,6 +712,62 @@ impl GitMe {
                 if let Some(repo) = &mut self.repo {
                     repo.diff = None;
                 }
+            }
+            Action::Escape => {
+                if let Some(repo) = &mut self.repo {
+                    if repo.diff.is_some() {
+                        repo.diff = None;
+                    } else {
+                        repo.search = None;
+                    }
+                }
+            }
+            Action::OpenSearch => {
+                if let Some(repo) = &mut self.repo {
+                    repo.diff = None;
+                    let search = repo.search.get_or_insert_with(|| Search {
+                        query: String::new(),
+                        files: HashSet::new(),
+                        matches: Vec::new(),
+                        current: None,
+                        focus: false,
+                    });
+                    search.focus = true;
+                }
+            }
+            Action::SearchEdited => {
+                let Some(repo) = &mut self.repo else { return };
+                let Some(search) = &mut repo.search else { return };
+                search.files.clear();
+                let name = search.query.trim().to_string();
+                if name.chars().count() >= 3 && !name.contains(['*', '?', '[', '\\', ':']) {
+                    let (path, limit) = (repo.path.clone(), repo.limit);
+                    self.worker.spawn(move || {
+                        let hits = git::commits_touching(&path, &name, limit);
+                        Msg::FileSearch(path, name, hits)
+                    });
+                }
+                repo.find();
+                self.apply(ctx, Action::SearchStep(true));
+            }
+            Action::SearchStep(forward) => {
+                let Some(repo) = &mut self.repo else { return };
+                let Some(search) = &mut repo.search else { return };
+                let n = search.matches.len();
+                if n == 0 {
+                    return;
+                }
+                let next = match search.current {
+                    Some(c) if forward => (c + 1) % n,
+                    Some(c) => (c + n - 1) % n,
+                    None => 0,
+                };
+                search.current = Some(next);
+                let index = search.matches[next];
+                repo.scroll_to = Some(index + repo.wip_rows());
+                let hash = repo.snap.commits[index].hash.clone();
+                repo.marked.clear();
+                self.select(Selection::Commit(hash));
             }
             Action::Commit => {
                 let Some(repo) = &mut self.repo else { return };

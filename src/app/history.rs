@@ -62,6 +62,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
     let total = wip + commits + usize::from(repo.snap.more);
 
     keyboard(ui, repo, acts);
+    search_bar(ui, repo, acts);
 
     let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::hover());
     paint_header(ui, header, &Columns::new(header, repo.snap.lanes));
@@ -105,6 +106,55 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
     });
     repo.scroll_y = output.state.clamped_offset().y;
     repo.view_h = output.inner_rect.height();
+}
+
+fn search_bar(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
+    let Some(search) = &mut repo.search else { return };
+    egui::Frame::new()
+        .fill(ui.visuals().faint_bg_color)
+        .inner_margin(egui::Margin::symmetric(8, 5))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let edit = ui.add(
+                    egui::TextEdit::singleline(&mut search.query)
+                        .hint_text("Search message, author, hash or file name")
+                        .desired_width(340.0),
+                );
+                if std::mem::take(&mut search.focus) {
+                    edit.request_focus();
+                }
+                if edit.changed() {
+                    acts.push(Action::SearchEdited);
+                }
+                if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    let back = ui.input(|i| i.modifiers.shift);
+                    acts.push(Action::SearchStep(!back));
+                    edit.request_focus();
+                }
+                let n = search.matches.len();
+                if !search.query.trim().is_empty() {
+                    match search.current {
+                        Some(c) => ui.label(format!("{} of {n}", c + 1)),
+                        None if n > 0 => ui.label(format!("{n} matches")),
+                        None => ui.weak("No matches in the loaded history"),
+                    };
+                }
+                ui.add_enabled_ui(n > 0, |ui| {
+                    if ui.button("Previous").on_hover_text("Shift+Enter").clicked() {
+                        acts.push(Action::SearchStep(false));
+                    }
+                    if ui.button("Next").on_hover_text("Enter").clicked() {
+                        acts.push(Action::SearchStep(true));
+                    }
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Close").on_hover_text("Esc").clicked() {
+                        acts.push(Action::Escape);
+                    }
+                });
+            });
+        });
 }
 
 fn keyboard(ui: &egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
@@ -400,6 +450,16 @@ fn commit_row(
     let node = pos2(cols.lane_x(row.col), rect.center().y);
     let painter = ui.painter_at(rect);
 
+    if let Some(search) = &repo.search
+        && let Ok(position) = search.matches.binary_search(&index)
+    {
+        let strength = if search.current == Some(position) { 0.3 } else { 0.14 };
+        painter.rect_filled(
+            rect.shrink2(vec2(0.0, 1.0)),
+            0.0,
+            Color32::from_rgb(255, 190, 70).gamma_multiply(strength),
+        );
+    }
     row_tint(&painter, rect, cols, color, selected, resp.hovered());
 
     let graph = painter.with_clip_rect(Rect::from_min_max(

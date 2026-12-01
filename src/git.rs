@@ -410,6 +410,24 @@ fn parse_log(out: &str) -> Vec<Commit> {
         .collect()
 }
 
+pub fn commits_touching(repo: &Path, name: &str, limit: usize) -> Vec<String> {
+    let pathspec = format!(":(icase,glob)**/*{name}*");
+    let count = format!("-n{limit}");
+    let args = [
+        "log",
+        "--format=%H",
+        &count,
+        "--branches",
+        "--remotes",
+        "--tags",
+        "--",
+        &pathspec,
+    ];
+    run(repo, &args)
+        .map(|out| out.lines().map(String::from).collect())
+        .unwrap_or_default()
+}
+
 pub struct CommitDetail {
     pub hash: String,
     pub parents: Vec<String>,

@@ -11,9 +11,7 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
    download came from this repository's workflow, sign Windows builds through a free open-source
    signing service to avoid SmartScreen warnings, and pin workflow actions and the AppImage tool to
    exact versions and checksums.
-2. **Search history** (`Ctrl/Cmd + F`) by message, author, hash or file, with matches highlighted in the
-   graph.
-3. **File history and blame.** Every commit that touched a file, and who last changed each line.
+2. **File history and blame.** Every commit that touched a file, and who last changed each line.
 
 ## Security
 
