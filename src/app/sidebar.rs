@@ -411,6 +411,13 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
     if ui.button("Push").clicked() {
         acts.push(Action::Push(name.to_string()));
     }
+    if ui
+        .button("Force push…")
+        .on_hover_text("After amending, rewording or rebasing commits that were already pushed")
+        .clicked()
+    {
+        acts.push(Action::ForcePush(name.to_string()));
+    }
     ui.separator();
     if ui.button("New branch from here…").clicked() {
         acts.push(Action::Dialog(Dialog::Branch {

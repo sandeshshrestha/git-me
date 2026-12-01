@@ -22,6 +22,7 @@ pub(super) enum Action {
     Commit,
     PrefillAmend,
     Push(String),
+    ForcePush(String),
     LoadMore,
     Refresh,
     OpenFile(String),
@@ -389,6 +390,23 @@ impl GitMe {
                 let Some(repo) = &self.repo else { return };
                 match push_args(&repo.snap, &branch) {
                     Ok(args) => self.git(args, None),
+                    Err(e) => self.error = Some(e),
+                }
+            }
+            Action::ForcePush(branch) => {
+                let Some(repo) = &self.repo else { return };
+                match push_args(&repo.snap, &branch) {
+                    Ok(mut args) => {
+                        args.splice(1..1, ["--force-with-lease".into(), "--force-if-includes".into()]);
+                        self.dialog = Some(Dialog::Confirm {
+                            text: format!(
+                                "Force push {branch}? The remote branch is replaced with yours. Git refuses if it \
+                                 has commits you haven't pulled."
+                            ),
+                            args,
+                            input: None,
+                        });
+                    }
                     Err(e) => self.error = Some(e),
                 }
             }

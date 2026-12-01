@@ -71,10 +71,15 @@ impl GitMe {
                             Some("git push"),
                         )
                         .on_disabled_hover_text("Check out a branch to push.");
-                        if push.clicked()
-                            && let Some(branch) = &snap.branch
-                        {
-                            acts.push(Action::Push(branch.clone()));
+                        if let Some(branch) = &snap.branch {
+                            if push.clicked() {
+                                acts.push(Action::Push(branch.clone()));
+                            }
+                            push.context_menu(|ui| {
+                                if ui.button("Force push…").clicked() {
+                                    acts.push(Action::ForcePush(branch.clone()));
+                                }
+                            });
                         }
                         ui.separator();
                         let new_branch = hint(

@@ -57,6 +57,8 @@ every month. GitMe is a single native binary written in Rust:
   password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still
   works as usual
 - Checkout, create, delete, merge and rebase branches from a right-click menu
+- Force push after amending or rebasing pushed commits: right-click a branch or the **Push** button. It
+  uses `--force-with-lease --force-if-includes`, so git refuses if the remote has commits you haven't pulled
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
 - Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
 - Stash, apply, pop and drop
