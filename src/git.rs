@@ -184,7 +184,7 @@ pub fn fetch_quietly(repo: &Path) -> Result<(), String> {
 }
 
 pub fn risky_settings(repo: &Path, git_dir: &Path) -> Vec<String> {
-    let pattern = r"^(core\.fsmonitor|core\.hookspath|filter\..*\.(clean|smudge|process))$";
+    let pattern = r"^(core\.fsmonitor|core\.hookspath|filter\..*\.(clean|smudge|process)|gpg\.(.*\.)?program|gpg\.ssh\.defaultkeycommand)$";
     let mut found = Vec::new();
     for line in run(repo, &["config", "--local", "--get-regexp", pattern])
         .unwrap_or_default()
@@ -223,7 +223,7 @@ pub fn open_safely(repo: &Path, risks: &[String]) {
     ];
     for risk in risks {
         if let Some((key, _)) = risk.split_once(" = ")
-            && key.starts_with("filter.")
+            && (key.starts_with("filter.") || key.starts_with("gpg."))
         {
             overrides.extend(["-c".to_string(), format!("{key}=")]);
         }
@@ -1673,6 +1673,29 @@ mod tests {
         open_safely(&normal, &risks);
         run(&normal, &["status"]).unwrap();
         assert!(!marker.exists(), "the fsmonitor program ran despite opening safely");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn opening_safely_stops_signing_programs() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = repo("risky-gpg", "a\n");
+        let script = dir.join(".git").join("sign.sh");
+        let marker = dir.join(".git").join("signed");
+        std::fs::write(&script, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", marker.display())).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        run(&dir, &["config", "gpg.program", &script.display().to_string()]).unwrap();
+
+        let risks = risky_settings(&dir, &dir.join(".git"));
+        assert_eq!(risks, [format!("gpg.program = {}", script.display())]);
+
+        let _ = run(&dir, &["commit", "-S", "--allow-empty", "-qm", "signed"]);
+        assert!(marker.exists(), "the signing program should run when not protected");
+        std::fs::remove_file(&marker).unwrap();
+
+        open_safely(&dir, &risks);
+        let _ = run(&dir, &["commit", "-S", "--allow-empty", "-qm", "signed"]);
+        assert!(!marker.exists(), "the signing program ran despite opening safely");
     }
 
     #[test]

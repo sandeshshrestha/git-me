@@ -250,7 +250,7 @@ Settings and the list of recent repositories are stored in your user config fold
   `curl`, with the API key passed on standard input so it never shows up in process listings. The key
   is stored in GitMe's settings file, which only your user account can read.
 - Before opening a repository whose settings or hooks make git run programs on its own
-  (`core.fsmonitor`, filter programs, `core.hooksPath` or hook files), GitMe lists them and offers to
+  (`core.fsmonitor`, filter programs, signing programs, `core.hooksPath` or hook files), GitMe lists them and offers to
   open it safely, with all of them turned off. Your choice is remembered until those settings change.
 
 ## Building from source
