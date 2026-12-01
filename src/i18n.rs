@@ -204,11 +204,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("COMMIT MESSAGE", "COMMITBESKED", "COMMITMEDDELANDE"),
     ("Cancel", "Annullér", "Avbryt"),
     (
-        "Change the last commit",
-        "Ret den seneste commit",
-        "Ändra den senaste commiten",
-    ),
-    (
         "Change the subject and description of this commit",
         "Ret emne og beskrivelse for denne commit",
         "Ändra rubrik och beskrivning för denna commit",
@@ -948,11 +943,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("Stage", "Tilføj", "Lägg till"),
     ("Stage 1 line", "Tilføj 1 linje", "Lägg till 1 rad"),
     ("Stage all", "Tilføj alle", "Lägg till alla"),
-    (
-        "Stage changes to commit them.",
-        "Tilføj ændringer for at committe dem.",
-        "Lägg till ändringar för att committa dem.",
-    ),
     ("Stage file", "Tilføj fil", "Lägg till fil"),
     ("Stage hunk", "Tilføj blok", "Lägg till block"),
     (

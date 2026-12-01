@@ -281,28 +281,15 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
 
 fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, acts: &mut Vec<Action>) {
     let staged = repo.snap.status.staged.len();
+    if staged == 0 && !repo.amend && repo.message.is_empty() && repo.snap.state == RepoState::Clean {
+        return;
+    }
     egui::Panel::bottom("commit_box").show(ui, |ui| {
         ui.add_space(6.0);
         if repo.snap.state == RepoState::Merging && repo.message.is_empty() {
             ui.weak(tr(
                 "Finishing a merge: leave the message empty and press Continue above to use the default message.",
             ));
-        }
-        let waiting = staged == 0 && !repo.amend && repo.message.is_empty() && repo.snap.state == RepoState::Clean;
-        if waiting {
-            ui.horizontal(|ui| {
-                ui.weak(tr("Stage changes to commit them."));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let amend = ui
-                        .checkbox(&mut repo.amend, tr("Amend"))
-                        .on_hover_text(tr("Change the last commit"));
-                    if amend.changed() {
-                        acts.push(Action::PrefillAmend);
-                    }
-                });
-            });
-            ui.add_space(6.0);
-            return;
         }
         let editor = ui.add_enabled(
             !repo.generating,
