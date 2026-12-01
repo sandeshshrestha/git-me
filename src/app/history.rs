@@ -53,7 +53,7 @@ impl Columns {
             })
         };
         let sha = column(shown.sha, 72.0);
-        let date = column(shown.date, 128.0);
+        let date = column(shown.date, 150.0);
         let author = column(shown.author, 150.0);
         let room = x - message_left > 230.0;
         Self {
@@ -647,7 +647,11 @@ fn commit_row(
         );
     }
     if let Some(x) = cols.date {
-        painter.text(
+        let date = Rect::from_min_max(
+            pos2(x, rect.top()),
+            pos2(cols.sha.unwrap_or(cols.right) - 8.0, rect.bottom()),
+        );
+        painter.with_clip_rect(date).text(
             pos2(x, node.y),
             Align2::LEFT_CENTER,
             &commit.date,

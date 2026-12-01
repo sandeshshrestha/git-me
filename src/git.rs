@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use crate::graph::{Layout, Row};
 use crate::settings::Hidden;
 
-const DATE_FORMAT: &str = "--date=format-local:%Y-%m-%d %H:%M";
+const DATE_FORMAT: &str = "--date=format-local:%x %X";
 const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%b%x1e";
 const REF_FORMAT: &str = "--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track)";
 
@@ -28,12 +28,49 @@ fn command<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Command {
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_EDITOR", "true")
         .envs(crate::askpass::env());
+    #[cfg(target_os = "macos")]
+    if let Some(locale) = mac_locale() {
+        cmd.env("LC_TIME", locale);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
     cmd
+}
+
+#[cfg(target_os = "macos")]
+fn mac_locale() -> Option<&'static str> {
+    static LOCALE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    LOCALE
+        .get_or_init(|| {
+            if ["LC_ALL", "LC_TIME", "LANG"]
+                .iter()
+                .any(|v| std::env::var_os(v).is_some())
+            {
+                return None;
+            }
+            let out = Command::new("defaults")
+                .args(["read", "-g", "AppleLocale"])
+                .output()
+                .ok()?;
+            let locale = String::from_utf8(out.stdout).ok()?;
+            let locale = locale.trim().split('@').next()?;
+            (!locale.is_empty()).then(|| format!("{locale}.UTF-8"))
+        })
+        .as_deref()
+}
+
+fn without_seconds(date: &str) -> String {
+    if let Some((i, _)) = date.match_indices(':').nth(1)
+        && date
+            .get(i + 1..i + 3)
+            .is_some_and(|s| s.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return format!("{}{}", &date[..i], &date[i + 3..]);
+    }
+    date.to_string()
 }
 
 fn finish(out: std::process::Output) -> Result<String, String> {
@@ -700,7 +737,7 @@ fn parse_log(out: &str) -> Vec<Commit> {
                 parents: f.next()?.split_whitespace().filter_map(Oid::parse).collect(),
                 author: shared(&mut names, f.next()?),
                 email: shared(&mut names, f.next()?),
-                date: f.next()?.to_string(),
+                date: without_seconds(f.next()?),
                 subject: f.next()?.to_string(),
                 body: f
                     .next()?
@@ -731,7 +768,7 @@ pub fn file_history(repo: &Path, path: &str) -> Result<Vec<FileCommit>, String> 
             Some(FileCommit {
                 hash: f.next()?.into(),
                 author: f.next()?.into(),
-                date: f.next()?.into(),
+                date: without_seconds(f.next()?),
                 subject: f.next()?.into(),
             })
         })
@@ -895,6 +932,7 @@ pub fn detail(repo: &Path, rev: &str) -> Result<CommitDetail, String> {
     let mut f = meta.splitn(5, '\x1f');
     let mut field = || f.next().unwrap_or_default().to_string();
     let (hash, parents, author, date, message) = (field(), field(), field(), field(), field());
+    let date = without_seconds(&date);
     let files = run(
         repo,
         &[
@@ -1490,6 +1528,9 @@ mod tests {
 
     #[test]
     fn converts_unix_time_to_dates() {
+        assert_eq!(without_seconds("12/01/2026 06:54:48 PM"), "12/01/2026 06:54 PM");
+        assert_eq!(without_seconds("01.12.2026 18:54:48"), "01.12.2026 18:54");
+        assert_eq!(without_seconds("2026/12/01"), "2026/12/01");
         assert_eq!(civil_date(0), "1970-01-01");
         assert_eq!(civil_date(951_782_400), "2000-02-29");
         assert_eq!(civil_date(1_764_547_200), "2025-12-01");
