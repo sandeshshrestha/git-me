@@ -156,6 +156,34 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                         }
                     }
                 });
+                ui.add_space(14.0);
+                ui.label(RichText::new("Keyboard shortcuts").strong());
+                ui.add_space(4.0);
+                let key = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+                let shortcuts = [
+                    (format!("{key}+P"), "Find and open a repository"),
+                    (format!("{key}+T"), "Open a terminal in the repository"),
+                    (format!("{key}+O"), "Open the repository in VS Code"),
+                    (format!("F5  or  {key}+R"), "Refresh"),
+                    (format!("{key}+F"), "Search history"),
+                    ("Enter  /  Shift+Enter".into(), "Next / previous search match"),
+                    (format!("{key}+Tab  /  {key}+Shift+Tab"), "Next / previous tab"),
+                    (format!("{key}+W"), "Close the tab"),
+                    (format!("{key}+Enter"), "Commit"),
+                    ("Up  /  Down".into(), "Move through commits"),
+                    ("Esc".into(), "Close the diff, file view, search or dialog"),
+                    (format!("{key}+Plus  /  Minus  /  0"), "Zoom in, out, reset"),
+                ];
+                egui::Grid::new("shortcuts")
+                    .num_columns(2)
+                    .spacing([18.0, 5.0])
+                    .show(ui, |ui| {
+                        for (keys, action) in &shortcuts {
+                            ui.label(RichText::new(keys).monospace());
+                            ui.label(*action);
+                            ui.end_row();
+                        }
+                    });
                 ui.add_space(12.0);
                 if ui.button("Close").clicked() {
                     done = Some(None);

@@ -1163,29 +1163,6 @@ impl GitMe {
                         }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let refresh = hint(
-                            ui.button("Refresh"),
-                            "Refresh  (F5)",
-                            "Reload branches, history and file status.\nGitMe also refreshes on its own when the repository changes.",
-                            None,
-                        );
-                        if refresh.clicked() {
-                            acts.push(Action::Refresh);
-                        }
-                        ui.separator();
-                        let code = hint(ui.button("VS Code"), "VS Code  (Ctrl+O)", "Open this repository in VS Code.", None);
-                        if code.clicked() {
-                            acts.push(Action::VsCode);
-                        }
-                        let terminal = hint(
-                            ui.button("Terminal"),
-                            "Terminal  (Ctrl+T)",
-                            "Open a terminal in the repository folder.",
-                            None,
-                        );
-                        if terminal.clicked() {
-                            acts.push(Action::Terminal);
-                        }
                         if self.busy.is_some() || repo.loading {
                             ui.spinner();
                         }
@@ -1199,7 +1176,7 @@ impl GitMe {
         if hint(
             ui.add(small("Settings")),
             "Settings",
-            "Theme and other preferences.",
+            "Theme and keyboard shortcuts.",
             None,
         )
         .clicked()

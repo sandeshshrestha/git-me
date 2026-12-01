@@ -163,7 +163,7 @@ gh attestation verify GitMe-linux-x86_64.AppImage --repo sandeshshrestha/git-me
 ## Usage
 
 Open a repository from the start screen, with `Ctrl/Cmd + P`, or with **Open**, **Clone** or **New** at the right
-end of the tab strip. **Settings** next to them holds the theme. Then:
+end of the tab strip. **Settings** next to them holds the theme and lists every keyboard shortcut. Then:
 
 - **Click** a commit to see its message and changed files; click a file to see its diff.
 - **Click the WIP row** at the top of the graph to stage changes and commit.
