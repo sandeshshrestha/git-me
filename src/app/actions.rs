@@ -26,6 +26,7 @@ pub(super) enum Action {
     LoadMore,
     Refresh,
     OpenFile(String),
+    Ignore(String),
     OpenRepo(PathBuf),
     PickRepo,
     InitRepo,
@@ -427,6 +428,20 @@ impl GitMe {
                 let Some(repo) = &self.repo else { return };
                 if let Err(e) = launch::editor(&self.settings.editor, &repo.path.join(file)) {
                     self.error = Some(e);
+                }
+            }
+            Action::Ignore(pattern) => {
+                let Some(repo) = &self.repo else { return };
+                let file = repo.path.join(".gitignore");
+                let mut text = std::fs::read_to_string(&file).unwrap_or_default();
+                if !text.is_empty() && !text.ends_with('\n') {
+                    text.push('\n');
+                }
+                text.push_str(&pattern);
+                text.push('\n');
+                match std::fs::write(&file, text) {
+                    Ok(()) => self.refresh_status(),
+                    Err(e) => self.error = Some(format!("Could not update .gitignore: {e}")),
                 }
             }
             Action::OpenRepo(path) => self.open(ctx, path),

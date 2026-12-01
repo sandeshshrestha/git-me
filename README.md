@@ -47,6 +47,8 @@ every month. GitMe is a single native binary written in Rust:
 - Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
   per repository
 - Stage, unstage and discard whole files, single hunks or individual lines, then commit or amend
+- Right-click a new file to ignore it, every file with its extension, or its folder; GitMe adds the
+  line to `.gitignore`
 - Edit the subject and description of any commit that hasn't been pushed yet, not only the last one,
   without touching your working copy or staged changes
 - Optional AI commit messages from the staged diff, with any OpenAI-compatible API (OpenAI, Ollama,

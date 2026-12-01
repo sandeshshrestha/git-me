@@ -444,7 +444,39 @@ fn unstaged_menu(ui: &mut egui::Ui, file: &FileChange, acts: &mut Vec<Action>) {
         }
     }
     ui.separator();
-    if file.code != '?' {
+    if file.code == '?' {
+        let escaped: String = path
+            .chars()
+            .flat_map(|c| {
+                matches!(c, '*' | '?' | '[' | '\\')
+                    .then_some('\\')
+                    .into_iter()
+                    .chain([c])
+            })
+            .collect();
+        let name = path.rsplit('/').next().unwrap_or(path);
+        if ui.button(format!("Ignore {name}")).clicked() {
+            acts.push(Action::Ignore(format!("/{escaped}")));
+        }
+        if let Some((stem, ext)) = name.rsplit_once('.')
+            && !stem.is_empty()
+            && !ext.contains(['*', '?', '[', '\\'])
+            && ui.button(format!("Ignore all *.{ext} files")).clicked()
+        {
+            acts.push(Action::Ignore(format!("*.{ext}")));
+        }
+        if let Some((dir, _)) = escaped.rsplit_once('/')
+            && ui
+                .button(format!(
+                    "Ignore the folder {}/",
+                    path.rsplit_once('/').map_or("", |(d, _)| d)
+                ))
+                .clicked()
+        {
+            acts.push(Action::Ignore(format!("/{dir}/")));
+        }
+        ui.separator();
+    } else {
         if ui.button("File history").clicked() {
             acts.push(Action::FileHistory(path.to_string()));
         }
