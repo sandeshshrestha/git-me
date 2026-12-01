@@ -1,6 +1,7 @@
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, vec2};
 
 use super::{Action, FileView, Repo, Selection, short};
+use crate::git::DiffTarget;
 
 const ROW: f32 = 26.0;
 const LINE: f32 = 18.0;
@@ -8,8 +9,9 @@ const LINE: f32 = 18.0;
 pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     let Some(view) = &repo.file_view else { return };
     let (title, path) = match view {
-        FileView::History { path, .. } => ("History of", path),
-        FileView::Blame { path, .. } => ("Blame of", path),
+        FileView::History { path, .. } => ("History of", path.clone()),
+        FileView::Blame { path, .. } => ("Blame of", path.clone()),
+        FileView::Compare { from, to, .. } => ("Changes from", format!("{} to {}", short(from), short(to))),
     };
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(10, 6))
@@ -34,6 +36,9 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                         FileView::Blame { path, .. } if ui.button("History").clicked() => {
                             acts.push(Action::FileHistory(path.clone()));
                         }
+                        FileView::Compare { from, to, .. } if ui.button("Swap").clicked() => {
+                            acts.push(Action::Compare(to.clone(), from.clone()));
+                        }
                         _ => {}
                     }
                 });
@@ -50,6 +55,34 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                 ui.colored_label(ui.visuals().error_fg_color, e);
             }
             Some(Ok(commits)) => history(ui, repo, commits, acts),
+        },
+        FileView::Compare { from, to, files } => match files {
+            None => {
+                ui.centered_and_justified(|ui| ui.spinner());
+            }
+            Some(Err(e)) => {
+                ui.colored_label(ui.visuals().error_fg_color, e);
+            }
+            Some(Ok(files)) if files.is_empty() => {
+                ui.add_space(20.0);
+                ui.vertical_centered(|ui| ui.weak("No differences"));
+            }
+            Some(Ok(files)) => {
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.weak(format!("  {} changed files", files.len()));
+                    for file in files {
+                        let (resp, _) = super::details::file_row(ui, file, false, None);
+                        if resp.clicked() {
+                            acts.push(Action::Diff(DiffTarget::Range {
+                                from: from.clone(),
+                                to: to.clone(),
+                                file: file.clone(),
+                            }));
+                        }
+                    }
+                });
+            }
         },
         FileView::Blame { lines, .. } => match lines {
             None => {

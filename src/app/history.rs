@@ -724,6 +724,14 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     let merges = picked.iter().any(|c| c.parents.len() > 1);
     let mainline: &[&str] = if merges { &["-m", "1"] } else { &[] };
     ui.weak(format!("{n} commits selected"));
+    if n == 2
+        && ui
+            .button("Compare these 2 commits")
+            .on_hover_text("Every file that differs between them")
+            .clicked()
+    {
+        acts.push(Action::Compare(picked[1].hash.to_string(), picked[0].hash.to_string()));
+    }
     if ui
         .button(format!("Cherry-pick {n} commits"))
         .on_hover_text("Applied oldest first")

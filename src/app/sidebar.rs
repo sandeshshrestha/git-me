@@ -436,6 +436,9 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
         if ui.button(format!("Rebase {head} onto {name}")).clicked() {
             acts.push(git_action(&["rebase", name]));
         }
+        if ui.button(format!("Compare {head} with {name}")).clicked() {
+            acts.push(Action::Compare(head.to_string(), name.to_string()));
+        }
         ui.separator();
     }
     if current && ui.button("Pull").clicked() {
@@ -524,6 +527,9 @@ fn remote_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, remote: &str, prefix
     }
     if ui.button(format!("Rebase {head} onto {}", r.name)).clicked() {
         acts.push(git_action(&["rebase", &r.name]));
+    }
+    if ui.button(format!("Compare {head} with {}", r.name)).clicked() {
+        acts.push(Action::Compare(head.to_string(), r.name.clone()));
     }
     ui.separator();
     if ui.button("Copy name").clicked() {

@@ -76,6 +76,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                 ui.label(RichText::new(&file.path).strong());
                 ui.weak(match target {
                     DiffTarget::Commit { hash, .. } => super::short(hash).to_string(),
+                    DiffTarget::Range { from, to, .. } => format!("{} to {}", super::short(from), super::short(to)),
                     DiffTarget::Staged(_) => "staged".into(),
                     DiffTarget::Unstaged(_) => "unstaged".into(),
                 });
@@ -159,7 +160,9 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                     if file.code != '?' {
                         if file.code != 'D' && ui.button("Blame").clicked() {
                             let rev = match target {
-                                DiffTarget::Commit { hash, .. } => Some(hash.clone()),
+                                DiffTarget::Commit { hash, .. } | DiffTarget::Range { to: hash, .. } => {
+                                    Some(hash.clone())
+                                }
                                 _ => None,
                             };
                             acts.push(Action::Blame(file.path.clone(), rev));

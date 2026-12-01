@@ -177,6 +177,11 @@ impl Repo {
 }
 
 enum FileView {
+    Compare {
+        from: String,
+        to: String,
+        files: Option<Result<Vec<git::FileChange>, String>>,
+    },
     History {
         path: String,
         commits: Option<Result<Vec<git::FileCommit>, String>>,
@@ -270,8 +275,12 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn short(hash: &str) -> &str {
-    hash.get(..7).unwrap_or(hash)
+fn short(rev: &str) -> &str {
+    if rev.len() >= 40 && rev.bytes().all(|b| b.is_ascii_hexdigit()) {
+        &rev[..7]
+    } else {
+        rev
+    }
 }
 
 fn apply_theme(ctx: &egui::Context, theme: Theme) {

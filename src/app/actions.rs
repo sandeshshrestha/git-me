@@ -59,6 +59,7 @@ pub(super) enum Action {
     TestAi(Ai),
     SaveAi(Ai),
     FileHistory(String),
+    Compare(String, String),
     Blame(String, Option<String>),
     CloseFileView,
     SearchEdited,
@@ -199,6 +200,20 @@ impl GitMe {
                         repo.search = None;
                     }
                 }
+            }
+            Action::Compare(from, to) => {
+                let Some(repo) = &mut self.repo else { return };
+                repo.diff = None;
+                repo.file_view = Some(FileView::Compare {
+                    from: from.clone(),
+                    to: to.clone(),
+                    files: None,
+                });
+                let path = repo.path.clone();
+                self.worker.spawn(move || {
+                    let files = git::compare(&path, &from, &to);
+                    Msg::Compared(path, from, to, files)
+                });
             }
             Action::FileHistory(file) => {
                 let Some(repo) = &mut self.repo else { return };

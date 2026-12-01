@@ -21,7 +21,12 @@ fn status_letter(code: char) -> char {
     }
 }
 
-fn file_row(ui: &mut egui::Ui, file: &FileChange, selected: bool, button: Option<&str>) -> (egui::Response, bool) {
+pub(super) fn file_row(
+    ui: &mut egui::Ui,
+    file: &FileChange,
+    selected: bool,
+    button: Option<&str>,
+) -> (egui::Response, bool) {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
     let hovered = ui.rect_contains_pointer(rect);
     let (fill, text, weak) = {

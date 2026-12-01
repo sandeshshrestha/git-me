@@ -67,6 +67,8 @@ every month. GitMe is a single native binary written in Rust:
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
 - Push one tag or all of them, and delete tags locally or from the remote
 - Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
+- Compare any two commits (select both, then right-click) or a branch with the current one (right-click
+  the branch): see every file that differs and open each diff
 - Stash all changes or only the files you pick, optionally keeping staged changes in place; apply,
   pop and drop
 - Undo the last change on a branch (commit, amend, merge, rebase, reset, pull and more) with **Undo**

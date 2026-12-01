@@ -770,6 +770,11 @@ pub struct FileCommit {
     pub subject: String,
 }
 
+pub fn compare(repo: &Path, from: &str, to: &str) -> Result<Vec<FileChange>, String> {
+    let out = run(repo, &["diff", "--name-status", "-z", "-M", from, to, "--"])?;
+    Ok(parse_name_status(&out))
+}
+
 pub fn file_history(repo: &Path, path: &str) -> Result<Vec<FileCommit>, String> {
     let format = "--format=%H%x1f%an%x1f%ad%x1f%s";
     let out = run(repo, &["log", "--follow", "-n1000", DATE_FORMAT, format, "--", path])?;
@@ -1010,6 +1015,7 @@ fn parse_name_status(out: &str) -> Vec<FileChange> {
 #[derive(Clone, PartialEq, Eq)]
 pub enum DiffTarget {
     Commit { hash: String, file: FileChange },
+    Range { from: String, to: String, file: FileChange },
     Staged(FileChange),
     Unstaged(FileChange),
 }
@@ -1017,7 +1023,10 @@ pub enum DiffTarget {
 impl DiffTarget {
     pub fn file(&self) -> &FileChange {
         match self {
-            DiffTarget::Commit { file, .. } | DiffTarget::Staged(file) | DiffTarget::Unstaged(file) => file,
+            DiffTarget::Commit { file, .. }
+            | DiffTarget::Range { file, .. }
+            | DiffTarget::Staged(file)
+            | DiffTarget::Unstaged(file) => file,
         }
     }
 }
@@ -1139,6 +1148,7 @@ pub fn diff(repo: &Path, target: &DiffTarget) -> Result<Diff, String> {
             "--diff-merges=first-parent",
             hash,
         ],
+        DiffTarget::Range { from, to, .. } => vec!["diff", "--no-ext-diff", "--no-textconv", from, to],
         DiffTarget::Staged(_) => vec!["diff", "--no-ext-diff", "--no-textconv", "--cached"],
         DiffTarget::Unstaged(f) if f.code == '?' => return Ok(untracked(&repo.join(&f.path))),
         DiffTarget::Unstaged(_) => vec!["diff", "--no-ext-diff", "--no-textconv"],
@@ -1590,6 +1600,26 @@ mod tests {
                 .unwrap()
                 .contains("dirty.txt")
         );
+    }
+
+    #[test]
+    fn compares_two_revisions() {
+        let dir = repo("compare", "a\n");
+        run(&dir, &["switch", "-qc", "other"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "a\nb\n").unwrap();
+        std::fs::write(dir.join("new.txt"), "x\n").unwrap();
+        run(&dir, &["add", "."]).unwrap();
+        run(&dir, &["commit", "-qm", "two"]).unwrap();
+        let files = compare(&dir, "HEAD~1", "other").unwrap();
+        let summary: Vec<(char, &str)> = files.iter().map(|f| (f.code, f.path.as_str())).collect();
+        assert_eq!(summary, [('M', "f.txt"), ('A', "new.txt")]);
+        let target = DiffTarget::Range {
+            from: "HEAD~1".into(),
+            to: "other".into(),
+            file: files[0].clone(),
+        };
+        let diff = diff(&dir, &target).unwrap();
+        assert!(diff.lines.iter().any(|l| l.kind == LineKind::Add));
     }
 
     #[test]

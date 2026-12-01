@@ -20,6 +20,7 @@ pub enum Msg {
         Result<(Vec<crate::git::Commit>, crate::git::History), String>,
     ),
     FileHistory(PathBuf, String, Result<Vec<FileCommit>, String>),
+    Compared(PathBuf, String, String, Result<Vec<crate::git::FileChange>, String>),
     Blame(PathBuf, String, Result<Vec<BlameLine>, String>),
     Askpass(crate::askpass::Request),
     AiTest(Result<(String, Vec<String>), String>),

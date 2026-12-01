@@ -194,6 +194,14 @@ impl GitMe {
                         *commits = Some(result);
                     }
                 }
+                Msg::Compared(path, from, to, result) => {
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
+                        && let Some(FileView::Compare { from: f, to: t, files }) = &mut repo.file_view
+                        && (f.as_str(), t.as_str()) == (from.as_str(), to.as_str())
+                    {
+                        *files = Some(result);
+                    }
+                }
                 Msg::Blame(path, file, result) => {
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
                         && let Some(FileView::Blame { path, lines, .. }) = &mut repo.file_view
