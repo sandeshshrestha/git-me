@@ -60,6 +60,7 @@ every month. GitMe is a single native binary written in Rust:
 - Force push after amending or rebasing pushed commits: right-click a branch or the **Push** button. It
   uses `--force-with-lease --force-if-includes`, so git refuses if the remote has commits you haven't pulled
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
+- Push one tag or all of them, and delete tags locally or from the remote
 - Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
 - Stash, apply, pop and drop
 - Undo the last change on a branch (commit, amend, merge, rebase, reset, pull and more) with **Undo**

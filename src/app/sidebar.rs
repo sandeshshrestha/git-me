@@ -479,10 +479,13 @@ fn tag_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, acts: &mut Vec<Action>)
         acts.push(git_action(&["switch", "--detach", name]));
     }
     let remote = snap.remotes.iter().find(|r| *r == "origin").or(snap.remotes.first());
-    if let Some(remote) = remote
-        && ui.button(format!("Push to {remote}")).clicked()
-    {
-        acts.push(git_action(&["push", remote, name]));
+    if let Some(remote) = remote {
+        if ui.button(format!("Push to {remote}")).clicked() {
+            acts.push(git_action(&["push", remote, &format!("refs/tags/{name}")]));
+        }
+        if ui.button(format!("Push all tags to {remote}")).clicked() {
+            acts.push(git_action(&["push", remote, "--tags"]));
+        }
     }
     if ui.button("Copy name").clicked() {
         ui.ctx().copy_text(name.to_string());
@@ -490,5 +493,13 @@ fn tag_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, acts: &mut Vec<Action>)
     ui.separator();
     if ui.button("Delete…").clicked() {
         acts.push(confirm(format!("Delete tag {name}?"), &["tag", "-d", name]));
+    }
+    if let Some(remote) = remote
+        && ui.button(format!("Delete from {remote}…")).clicked()
+    {
+        acts.push(confirm(
+            format!("Delete tag {name} from {remote}? Your local tag is kept."),
+            &["push", remote, "--delete", &format!("refs/tags/{name}")],
+        ));
     }
 }
