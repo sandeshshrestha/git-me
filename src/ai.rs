@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 use crate::git;
+use crate::i18n::{tr, trf};
 use crate::settings::Ai;
 
 const INSTRUCTIONS: &str = "You write git commit messages. Reply with only the commit message: a subject line in \
@@ -21,10 +22,10 @@ fn base(ai: &Ai) -> Result<String, String> {
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with([':', '/']))
         });
     if !url.starts_with("https://") && !local {
-        return Err("Use an https:// URL. Plain http is only allowed for a model running on this computer.".into());
+        return Err(tr("Use an https:// URL. Plain http is only allowed for a model running on this computer.").into());
     }
     if url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"') {
-        return Err("The endpoint URL contains characters that are not allowed.".into());
+        return Err(tr("The endpoint URL contains characters that are not allowed.").into());
     }
     Ok(url.to_string())
 }
@@ -92,7 +93,7 @@ fn request(ai: &Ai, url: &str, body: Option<&Value>) -> Result<Value, String> {
             format!("{error}\n{detail}")
         });
     }
-    serde_json::from_str(&text).map_err(|_| "The endpoint did not answer with JSON.".to_string())
+    serde_json::from_str(&text).map_err(|_| tr("The endpoint did not answer with JSON.").to_string())
 }
 
 pub fn models(ai: &Ai) -> Result<Vec<String>, String> {
@@ -107,15 +108,20 @@ pub fn test(ai: &Ai) -> Result<(String, Vec<String>), String> {
     let ids = models(ai)?;
     let model = ai.model.trim();
     if !model.is_empty() && !ids.is_empty() && !ids.iter().any(|id| id == model) {
-        return Err(format!(
-            "Connected, but the endpoint has no model named \"{model}\". Pick one from the list."
+        return Err(trf(
+            "Connected, but the endpoint has no model named \"{model}\". Pick one from the list.",
+            &[("model", model)],
         ));
     }
-    let plural = if ids.len() == 1 { "" } else { "s" };
-    Ok((
-        format!("Connected. The endpoint offers {} model{plural}.", ids.len()),
-        ids,
-    ))
+    let message = if ids.len() == 1 {
+        tr("Connected. The endpoint offers 1 model.").to_string()
+    } else {
+        trf(
+            "Connected. The endpoint offers {count} models.",
+            &[("count", &ids.len().to_string())],
+        )
+    };
+    Ok((message, ids))
 }
 
 fn clean(message: &str) -> String {
@@ -130,7 +136,7 @@ fn clean(message: &str) -> String {
 pub fn commit_message(repo: &Path, ai: &Ai) -> Result<String, String> {
     let files = git::run(repo, &["diff", "--cached", "--name-status"])?;
     if files.trim().is_empty() {
-        return Err("Stage the changes you want to commit first.".into());
+        return Err(tr("Stage the changes you want to commit first.").into());
     }
     let diff = git::run(
         repo,
@@ -150,7 +156,7 @@ pub fn commit_message(repo: &Path, ai: &Ai) -> Result<String, String> {
         "" => models(ai)?
             .into_iter()
             .next()
-            .ok_or("The endpoint offers no models. Set one in Settings.")?,
+            .ok_or(tr("The endpoint offers no models. Set one in Settings."))?,
         name => name.to_string(),
     };
     let body = json!({
@@ -164,10 +170,10 @@ pub fn commit_message(repo: &Path, ai: &Ai) -> Result<String, String> {
     let reply = request(ai, &format!("{}/chat/completions", base(ai)?), Some(&body))?;
     let message = reply["choices"][0]["message"]["content"]
         .as_str()
-        .ok_or("The endpoint answered without a message.")?;
+        .ok_or(tr("The endpoint answered without a message."))?;
     let message = clean(message);
     if message.is_empty() {
-        return Err("The model returned an empty message.".into());
+        return Err(tr("The model returned an empty message.").into());
     }
     Ok(message)
 }

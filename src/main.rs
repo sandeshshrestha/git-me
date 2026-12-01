@@ -6,6 +6,7 @@ mod askpass;
 mod avatar;
 mod git;
 mod graph;
+mod i18n;
 mod launch;
 mod scan;
 mod settings;

@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 use crate::graph::{Layout, Row};
+use crate::i18n::{tr, trf};
 use crate::settings::Hidden;
 
 const DATE_FORMAT: &str = "--date=format-local:%x %X";
@@ -89,7 +90,7 @@ pub fn run<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Result<String, String> {
     let out = command(dir, args)
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("Could not run git: {e}"))?;
+        .map_err(|e| trf("Could not run git: {error}", &[("error", &e.to_string())]))?;
     finish(out)
 }
 
@@ -105,7 +106,7 @@ fn run_with_env<S: AsRef<OsStr>>(dir: &Path, args: &[S], input: &str, env: &[(&s
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Could not run git: {e}"))?;
+        .map_err(|e| trf("Could not run git: {error}", &[("error", &e.to_string())]))?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(input.as_bytes()).map_err(|e| e.to_string())?;
     }
@@ -118,7 +119,7 @@ pub fn run_with_progress<S: AsRef<OsStr>>(dir: &Path, args: &[S], report: impl F
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Could not run git: {e}"))?;
+        .map_err(|e| trf("Could not run git: {error}", &[("error", &e.to_string())]))?;
     let stdout = child.stdout.take();
     let output = std::thread::spawn(move || {
         let mut out = String::new();
@@ -179,7 +180,7 @@ pub fn fetch_quietly(repo: &Path) -> Result<(), String> {
         .env("GCM_INTERACTIVE", "never")
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("Could not run git: {e}"))?;
+        .map_err(|e| trf("Could not run git: {error}", &[("error", &e.to_string())]))?;
     finish(out).map(|_| ())
 }
 
@@ -467,7 +468,7 @@ fn last_move(repo: &Path) -> Option<Undo> {
         .unwrap_or_default()
         .trim()
         .is_empty();
-    let blocked = pushed.then(|| "Already pushed: undoing it would rewrite history others may have.".to_string());
+    let blocked = pushed.then(|| tr("Already pushed: undoing it would rewrite history others may have.").to_string());
     Some(Undo {
         what,
         args: vec!["reset".into(), mode.into(), before],
@@ -849,19 +850,19 @@ pub fn blame(repo: &Path, rev: Option<&str>, path: &str) -> Result<Vec<BlameLine
 
 fn can_reword(repo: &Path, hash: &str) -> Result<(), String> {
     if run(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() {
-        return Err("Check out a branch to edit its commits.".into());
+        return Err(tr("Check out a branch to edit its commits.").into());
     }
     if run(repo, &["merge-base", "--is-ancestor", hash, "HEAD"]).is_err() {
-        return Err("Only commits on the current branch can be edited.".into());
+        return Err(tr("Only commits on the current branch can be edited.").into());
     }
     if !run(repo, &["branch", "-r", "--contains", hash])?.trim().is_empty() {
-        return Err("Already pushed: changing it would rewrite history others may have.".into());
+        return Err(tr("Already pushed: changing it would rewrite history others may have.").into());
     }
     if !run(repo, &["rev-list", "--merges", &format!("{hash}..HEAD")])?
         .trim()
         .is_empty()
     {
-        return Err("There are merge commits after this one, so it can't be edited here.".into());
+        return Err(tr("There are merge commits after this one, so it can't be edited here.").into());
     }
     Ok(())
 }
@@ -879,7 +880,7 @@ fn recommit(repo: &Path, hash: &str, message: Option<&str>, parent: Option<&str>
     )?;
     let f: Vec<&str> = info.trim_end().split('\x1f').collect();
     let [tree, parents, name, email, date] = f[..] else {
-        return Err("Could not read the commit.".into());
+        return Err(tr("Could not read the commit.").into());
     };
     let original;
     let message = match message {
@@ -1205,8 +1206,8 @@ fn untracked(path: &Path) -> Diff {
     let mut diff = Diff::default();
     match std::fs::read(path) {
         Err(e) => diff.note = Some(e.to_string()),
-        Ok(bytes) if bytes.len() > 8 << 20 => diff.note = Some("File is too large to show".into()),
-        Ok(bytes) if bytes.iter().take(8000).any(|&b| b == 0) => diff.note = Some("Binary file".into()),
+        Ok(bytes) if bytes.len() > 8 << 20 => diff.note = Some(tr("File is too large to show").into()),
+        Ok(bytes) if bytes.iter().take(8000).any(|&b| b == 0) => diff.note = Some(tr("Binary file").into()),
         Ok(bytes) => {
             for (i, line) in String::from_utf8_lossy(&bytes).lines().enumerate() {
                 diff.push(LineKind::Add, None, Some(i as u32 + 1), &format!("+{line}"), 1);
@@ -1239,7 +1240,7 @@ fn parse_diff(text: &str) -> Diff {
                 files += 1;
             }
             if line.starts_with("Binary files") {
-                diff.note = Some("Binary file changed".into());
+                diff.note = Some(tr("Binary file changed").into());
             }
             diff.header.push_str(line);
             diff.header.push('\n');
@@ -1304,7 +1305,7 @@ fn parse_diff(text: &str) -> Diff {
         && !diff.lines.is_empty()
         && !whole_file.iter().any(|m| diff.header.contains(m));
     if diff.lines.is_empty() && diff.note.is_none() {
-        diff.note = Some("No content changes".into());
+        diff.note = Some(tr("No content changes").into());
     }
     diff.combined = combined;
     if !combined {
@@ -1417,20 +1418,20 @@ pub struct RebasePlan {
 
 pub fn rebase_plan(repo: &Path, base: &str) -> Result<RebasePlan, String> {
     if run(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() {
-        return Err("Check out a branch to rebase it.".into());
+        return Err(tr("Check out a branch to rebase it.").into());
     }
     if run(repo, &["merge-base", "--is-ancestor", base, "HEAD"]).is_err() {
-        return Err("Pick a commit on the current branch.".into());
+        return Err(tr("Pick a commit on the current branch.").into());
     }
     if !run(repo, &["status", "--porcelain", "--untracked-files=no"])?
         .trim()
         .is_empty()
     {
-        return Err("Commit or stash your changes before rebasing.".into());
+        return Err(tr("Commit or stash your changes before rebasing.").into());
     }
     let range = format!("{base}..HEAD");
     if !run(repo, &["rev-list", "--merges", &range])?.trim().is_empty() {
-        return Err("There are merge commits after this one, so it can't be rebased here.".into());
+        return Err(tr("There are merge commits after this one, so it can't be rebased here.").into());
     }
     let steps: Vec<RebaseStep> = run(repo, &["log", "--reverse", "--format=%H%x1f%s", &range])?
         .lines()
@@ -1442,7 +1443,7 @@ pub fn rebase_plan(repo: &Path, base: &str) -> Result<RebasePlan, String> {
         })
         .collect();
     let Some(first) = steps.first() else {
-        return Err("There are no commits after this one.".into());
+        return Err(tr("There are no commits after this one.").into());
     };
     let pushed = !run(repo, &["branch", "-r", "--contains", &first.hash])?
         .trim()

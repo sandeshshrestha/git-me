@@ -2,6 +2,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, v
 
 use super::{Action, FileView, Repo, Selection, short};
 use crate::git::DiffTarget;
+use crate::i18n::{tr, trf};
 
 const ROW: f32 = 26.0;
 const LINE: f32 = 18.0;
@@ -9,9 +10,12 @@ const LINE: f32 = 18.0;
 pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     let Some(view) = &repo.file_view else { return };
     let (title, path) = match view {
-        FileView::History { path, .. } => ("History of", path.clone()),
-        FileView::Blame { path, .. } => ("Blame of", path.clone()),
-        FileView::Compare { from, to, .. } => ("Changes from", format!("{} to {}", short(from), short(to))),
+        FileView::History { path, .. } => (tr("History of"), path.clone()),
+        FileView::Blame { path, .. } => (tr("Blame of"), path.clone()),
+        FileView::Compare { from, to, .. } => (
+            tr("Changes from"),
+            trf("{from} to {to}", &[("from", short(from)), ("to", short(to))]),
+        ),
     };
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(10, 6))
@@ -21,22 +25,22 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                 ui.label(RichText::new(path).strong());
                 if let FileView::Blame { rev, .. } = view {
                     ui.weak(match rev {
-                        Some(rev) => format!("at {}", short(rev)),
-                        None => "in the working copy".into(),
+                        Some(rev) => trf("at {commit}", &[("commit", short(rev))]),
+                        None => tr("in the working copy").into(),
                     });
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Close").on_hover_text("Esc").clicked() {
+                    if ui.button(tr("Close")).on_hover_text("Esc").clicked() {
                         acts.push(Action::CloseFileView);
                     }
                     match view {
-                        FileView::History { path, .. } if ui.button("Blame").clicked() => {
+                        FileView::History { path, .. } if ui.button(tr("Blame")).clicked() => {
                             acts.push(Action::Blame(path.clone(), None));
                         }
-                        FileView::Blame { path, .. } if ui.button("History").clicked() => {
+                        FileView::Blame { path, .. } if ui.button(tr("History")).clicked() => {
                             acts.push(Action::FileHistory(path.clone()));
                         }
-                        FileView::Compare { from, to, .. } if ui.button("Swap").clicked() => {
+                        FileView::Compare { from, to, .. } if ui.button(tr("Swap")).clicked() => {
                             acts.push(Action::Compare(to.clone(), from.clone()));
                         }
                         _ => {}
@@ -65,12 +69,15 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
             }
             Some(Ok(files)) if files.is_empty() => {
                 ui.add_space(20.0);
-                ui.vertical_centered(|ui| ui.weak("No differences"));
+                ui.vertical_centered(|ui| ui.weak(tr("No differences")));
             }
             Some(Ok(files)) => {
                 egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     ui.add_space(4.0);
-                    ui.weak(format!("  {} changed files", files.len()));
+                    ui.weak(format!(
+                        "  {}",
+                        trf("{count} changed files", &[("count", &files.len().to_string())])
+                    ));
                     for file in files {
                         let (resp, _) = super::details::file_row(ui, file, false, None);
                         if resp.clicked() {
@@ -99,7 +106,7 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
 fn history(ui: &mut egui::Ui, repo: &Repo, commits: &[crate::git::FileCommit], acts: &mut Vec<Action>) {
     if commits.is_empty() {
         ui.add_space(20.0);
-        ui.vertical_centered(|ui| ui.weak("No commits touch this file"));
+        ui.vertical_centered(|ui| ui.weak(tr("No commits touch this file")));
         return;
     }
     let selected = match &repo.selection {
@@ -162,7 +169,7 @@ fn history(ui: &mut egui::Ui, repo: &Repo, commits: &[crate::git::FileCommit], a
                 if resp.clicked() {
                     acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
                 }
-                resp.on_hover_text("Click to see the commit in the sidebar");
+                resp.on_hover_text(tr("Click to see the commit in the sidebar"));
             }
         });
 }
@@ -223,7 +230,7 @@ fn blame(ui: &mut egui::Ui, repo: &Repo, lines: &[crate::git::BlameLine], acts: 
                 if starts_group {
                     let uncommitted = line.hash.chars().all(|c| c == '0');
                     let label = if uncommitted {
-                        "Not committed yet".to_string()
+                        tr("Not committed yet").to_string()
                     } else {
                         format!("{}  {}  {}", short(&line.hash), line.date, line.author)
                     };

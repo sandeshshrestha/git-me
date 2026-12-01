@@ -3,6 +3,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::Language;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Theme {
     #[default]
@@ -102,6 +104,7 @@ pub struct Settings {
     pub zoom: f32,
     pub terminal: String,
     pub fetch_minutes: u64,
+    pub language: Language,
     pub check_updates: bool,
     pub update_checked: u64,
     pub latest: String,
@@ -124,6 +127,7 @@ impl Default for Settings {
             zoom: 1.0,
             terminal: String::new(),
             fetch_minutes: 5,
+            language: Language::System,
             check_updates: true,
             update_checked: 0,
             latest: String::new(),

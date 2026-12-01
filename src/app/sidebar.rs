@@ -5,6 +5,7 @@ use eframe::egui::{
 
 use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons};
 use crate::git::{self, Ref, RefKind, Snapshot, Stash};
+use crate::i18n::{tr, trf};
 
 pub fn ahead_behind(track: &str) -> (usize, usize) {
     let (mut ahead, mut behind) = (0, 0);
@@ -125,7 +126,11 @@ fn item(ui: &mut egui::Ui, it: Item) -> (egui::Response, bool) {
         };
         icons::eye(&painter, eye_rect.center(), color, hidden);
         toggled = eye
-            .on_hover_text(if hidden { "Show in graph" } else { "Hide from graph" })
+            .on_hover_text(if hidden {
+                tr("Show in graph")
+            } else {
+                tr("Hide from graph")
+            })
             .clicked();
     }
     (resp, toggled)
@@ -141,7 +146,7 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     let of_kind = |kind| snap.refs.iter().filter(move |r: &&Ref| r.kind == kind);
 
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        CollapsingHeader::new(RichText::new(format!("Local  {}", of_kind(RefKind::Local).count())).strong())
+        CollapsingHeader::new(RichText::new(format!("{}  {}", tr("Local"), of_kind(RefKind::Local).count())).strong())
             .default_open(true)
             .show(ui, |ui| {
                 for r in of_kind(RefKind::Local) {
@@ -168,7 +173,7 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                 }
             });
 
-        CollapsingHeader::new(RichText::new("Remote").strong())
+        CollapsingHeader::new(RichText::new(tr("Remote")).strong())
             .default_open(true)
             .show(ui, |ui| {
                 for remote in &snap.remotes {
@@ -177,7 +182,7 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
             })
             .header_response
             .context_menu(|ui| {
-                if ui.button("Add remote…").clicked() {
+                if ui.button(tr("Add remote…")).clicked() {
                     acts.push(Action::Dialog(Dialog::Remote {
                         old: None,
                         name: if snap.remotes.is_empty() {
@@ -194,8 +199,8 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         let tag_count = of_kind(RefKind::Tag).count();
         CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id("tags"), false)
             .show_header(ui, |ui| {
-                ui.label(RichText::new(format!("Tags  {tag_count}")).strong());
-                if header_eye(ui, tags_hidden, "tags") {
+                ui.label(RichText::new(format!("{}  {tag_count}", tr("Tags"))).strong());
+                if header_eye(ui, tags_hidden, tr("tags")) {
                     acts.push(Action::ToggleTag("*".into()));
                 }
             })
@@ -221,14 +226,14 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
             });
 
         if !snap.submodules.is_empty() {
-            CollapsingHeader::new(RichText::new(format!("Submodules  {}", snap.submodules.len())).strong())
+            CollapsingHeader::new(RichText::new(format!("{}  {}", tr("Submodules"), snap.submodules.len())).strong())
                 .default_open(true)
                 .show(ui, |ui| {
                     for module in &snap.submodules {
                         let text = if module.ready {
                             module.path.clone()
                         } else {
-                            format!("{}  (not initialized)", module.path)
+                            format!("{}  ({})", module.path, tr("not initialized"))
                         };
                         let (resp, _) = item(
                             ui,
@@ -250,19 +255,19 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                             });
                         }
                         let tip = if module.ready {
-                            "Double-click to open in a new tab"
+                            tr("Double-click to open in a new tab")
                         } else {
-                            "Double-click to initialize"
+                            tr("Double-click to initialize")
                         };
                         resp.on_hover_text(tip).context_menu(|ui| {
-                            if module.ready && ui.button("Open in new tab").clicked() {
+                            if module.ready && ui.button(tr("Open in new tab")).clicked() {
                                 acts.push(Action::OpenRepo(path.clone()));
                             }
-                            let label = if module.ready { "Update" } else { "Initialize" };
+                            let label = if module.ready { tr("Update") } else { tr("Initialize") };
                             if ui.button(label).clicked() {
                                 acts.push(update());
                             }
-                            if ui.button("Copy path").clicked() {
+                            if ui.button(tr("Copy path")).clicked() {
                                 ui.ctx().copy_text(module.path.clone());
                             }
                         });
@@ -273,8 +278,8 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         let stashes_hidden = hidden.hides_stash("*");
         CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id("stashes"), true)
             .show_header(ui, |ui| {
-                ui.label(RichText::new(format!("Stashes  {}", snap.stashes.len())).strong());
-                if header_eye(ui, stashes_hidden, "stashes") {
+                ui.label(RichText::new(format!("{}  {}", tr("Stashes"), snap.stashes.len())).strong());
+                if header_eye(ui, stashes_hidden, tr("stashes")) {
                     acts.push(Action::ToggleStash("*".into()));
                 }
             })
@@ -320,9 +325,9 @@ fn header_eye(ui: &mut egui::Ui, hidden: bool, what: &str) -> bool {
             icons::eye(ui.painter(), rect.center(), color, hidden);
         }
         let tip = if hidden {
-            format!("Show all {what} in graph")
+            trf("Show all {what} in graph", &[("what", what)])
         } else {
-            format!("Hide all {what} from graph")
+            trf("Hide all {what} from graph", &[("what", what)])
         };
         resp.on_hover_text(tip).clicked()
     })
@@ -330,15 +335,15 @@ fn header_eye(ui: &mut egui::Ui, hidden: bool, what: &str) -> bool {
 }
 
 pub fn stash_menu(ui: &mut egui::Ui, stash: &Stash, acts: &mut Vec<Action>) {
-    if ui.button("Apply").clicked() {
+    if ui.button(tr("Apply")).clicked() {
         acts.push(git_action(&["stash", "apply", &stash.name]));
     }
-    if ui.button("Pop").clicked() {
+    if ui.button(tr("Pop")).clicked() {
         acts.push(git_action(&["stash", "pop", &stash.name]));
     }
-    if ui.button("Drop…").clicked() {
+    if ui.button(tr("Drop…")).clicked() {
         acts.push(confirm(
-            format!("Delete {}? Its changes will be lost.", stash.name),
+            trf("Delete {stash}? Its changes will be lost.", &[("stash", &stash.name)]),
             &["stash", "drop", &stash.name],
         ));
     }
@@ -358,10 +363,10 @@ fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&
                 ui.visuals().text_color()
             };
             ui.label(RichText::new(remote).color(color)).context_menu(|ui| {
-                if ui.button(format!("Fetch {remote}")).clicked() {
+                if ui.button(trf("Fetch {remote}", &[("remote", remote)])).clicked() {
                     acts.push(git_action(&["fetch", "--prune", remote]));
                 }
-                if ui.button("Edit…").clicked() {
+                if ui.button(tr("Edit…")).clicked() {
                     let url = git::run(&repo.path, &["remote", "get-url", remote]).unwrap_or_default();
                     acts.push(Action::Dialog(Dialog::Remote {
                         old: Some((remote.to_string(), url.trim().to_string())),
@@ -370,14 +375,14 @@ fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&
                     }));
                 }
                 ui.separator();
-                if ui.button("Remove…").clicked() {
+                if ui.button(tr("Remove…")).clicked() {
                     acts.push(confirm(
-                        format!("Remove the remote {remote}? Its remote branches disappear from GitMe; nothing on the server changes."),
+                        trf("Remove the remote {remote}? Its remote branches disappear from GitMe; nothing on the server changes.", &[("remote", remote)]),
                         &["remote", "remove", remote],
                     ));
                 }
             });
-            if header_eye(ui, group_hidden, &format!("branches of {remote}")) {
+            if header_eye(ui, group_hidden, &trf("branches of {remote}", &[("remote", remote)])) {
                 acts.push(Action::ToggleRemote(pattern.clone()));
             }
         })
@@ -427,45 +432,56 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
     let name = r.name.as_str();
     let head = snap.branch.as_deref().unwrap_or("HEAD");
     if !current {
-        if ui.button("Checkout").clicked() {
+        if ui.button(tr("Checkout")).clicked() {
             acts.push(git_action(&["switch", name]));
         }
-        if ui.button(format!("Merge {name} into {head}")).clicked() {
+        if ui
+            .button(trf("Merge {branch} into {head}", &[("branch", name), ("head", head)]))
+            .clicked()
+        {
             acts.push(git_action(&["merge", name]));
         }
-        if ui.button(format!("Rebase {head} onto {name}")).clicked() {
+        if ui
+            .button(trf("Rebase {head} onto {branch}", &[("branch", name), ("head", head)]))
+            .clicked()
+        {
             acts.push(git_action(&["rebase", name]));
         }
-        if ui.button(format!("Compare {head} with {name}")).clicked() {
+        if ui
+            .button(trf("Compare {head} with {branch}", &[("branch", name), ("head", head)]))
+            .clicked()
+        {
             acts.push(Action::Compare(head.to_string(), name.to_string()));
         }
         ui.separator();
     }
-    if current && ui.button("Pull").clicked() {
+    if current && ui.button(tr("Pull")).clicked() {
         acts.push(git_action(&["pull"]));
     }
-    if current && ui.button("Pull with rebase").clicked() {
+    if current && ui.button(tr("Pull with rebase")).clicked() {
         acts.push(git_action(&["pull", "--rebase"]));
     }
-    if ui.button("Push").clicked() {
+    if ui.button(tr("Push")).clicked() {
         acts.push(Action::Push(name.to_string()));
     }
     if ui
-        .button("Force push…")
-        .on_hover_text("After amending, rewording or rebasing commits that were already pushed")
+        .button(tr("Force push…"))
+        .on_hover_text(tr(
+            "After amending, rewording or rebasing commits that were already pushed",
+        ))
         .clicked()
     {
         acts.push(Action::ForcePush(name.to_string()));
     }
     ui.separator();
-    if ui.button("New branch from here…").clicked() {
+    if ui.button(tr("New branch from here…")).clicked() {
         acts.push(Action::Dialog(Dialog::Branch {
             at: name.to_string(),
             name: String::new(),
             checkout: true,
         }));
     }
-    if ui.button("Set upstream…").clicked() {
+    if ui.button(tr("Set upstream…")).clicked() {
         let options: Vec<String> = snap
             .refs
             .iter()
@@ -489,27 +505,35 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
         }));
     }
     if let Some(upstream) = &r.upstream
-        && ui.button(format!("Stop tracking {upstream}")).clicked()
+        && ui
+            .button(trf("Stop tracking {upstream}", &[("upstream", upstream)]))
+            .clicked()
     {
         acts.push(git_action(&["branch", "--unset-upstream", name]));
     }
-    if ui.button("Rename…").clicked() {
+    if ui.button(tr("Rename…")).clicked() {
         acts.push(Action::Dialog(Dialog::Rename {
             from: name.to_string(),
             name: name.to_string(),
         }));
     }
-    if ui.button("Copy name").clicked() {
+    if ui.button(tr("Copy name")).clicked() {
         ui.ctx().copy_text(name.to_string());
     }
     if !current {
         ui.separator();
-        if ui.button("Delete…").clicked() {
-            acts.push(confirm(format!("Delete branch {name}?"), &["branch", "-d", name]));
-        }
-        if ui.button("Force delete…").clicked() {
+        if ui.button(tr("Delete…")).clicked() {
             acts.push(confirm(
-                format!("Force delete branch {name}? Commits not on any other branch will be lost."),
+                trf("Delete branch {branch}?", &[("branch", name)]),
+                &["branch", "-d", name],
+            ));
+        }
+        if ui.button(tr("Force delete…")).clicked() {
+            acts.push(confirm(
+                trf(
+                    "Force delete branch {branch}? Commits not on any other branch will be lost.",
+                    &[("branch", name)],
+                ),
                 &["branch", "-D", name],
             ));
         }
@@ -519,25 +543,46 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
 fn remote_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, remote: &str, prefix: &str, acts: &mut Vec<Action>) {
     let branch = &r.name[prefix.len()..];
     let head = snap.branch.as_deref().unwrap_or("HEAD");
-    if ui.button("Checkout").clicked() {
+    if ui.button(tr("Checkout")).clicked() {
         acts.push(checkout_remote(snap, r, prefix));
     }
-    if ui.button(format!("Merge {} into {head}", r.name)).clicked() {
+    if ui
+        .button(trf(
+            "Merge {branch} into {head}",
+            &[("branch", &r.name), ("head", head)],
+        ))
+        .clicked()
+    {
         acts.push(git_action(&["merge", &r.name]));
     }
-    if ui.button(format!("Rebase {head} onto {}", r.name)).clicked() {
+    if ui
+        .button(trf(
+            "Rebase {head} onto {branch}",
+            &[("branch", &r.name), ("head", head)],
+        ))
+        .clicked()
+    {
         acts.push(git_action(&["rebase", &r.name]));
     }
-    if ui.button(format!("Compare {head} with {}", r.name)).clicked() {
+    if ui
+        .button(trf(
+            "Compare {head} with {branch}",
+            &[("branch", &r.name), ("head", head)],
+        ))
+        .clicked()
+    {
         acts.push(Action::Compare(head.to_string(), r.name.clone()));
     }
     ui.separator();
-    if ui.button("Copy name").clicked() {
+    if ui.button(tr("Copy name")).clicked() {
         ui.ctx().copy_text(r.name.clone());
     }
-    if ui.button("Delete from remote…").clicked() {
+    if ui.button(tr("Delete from remote…")).clicked() {
         acts.push(confirm(
-            format!("Delete branch {branch} from {remote}?"),
+            trf(
+                "Delete branch {branch} from {remote}?",
+                &[("branch", branch), ("remote", remote)],
+            ),
             &["push", remote, "--delete", branch],
         ));
     }
@@ -545,30 +590,39 @@ fn remote_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, remote: &str, prefix
 
 fn tag_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, acts: &mut Vec<Action>) {
     let name = r.name.as_str();
-    if ui.button("Checkout").clicked() {
+    if ui.button(tr("Checkout")).clicked() {
         acts.push(git_action(&["switch", "--detach", name]));
     }
     let remote = snap.remotes.iter().find(|r| *r == "origin").or(snap.remotes.first());
     if let Some(remote) = remote {
-        if ui.button(format!("Push to {remote}")).clicked() {
+        if ui.button(trf("Push to {remote}", &[("remote", remote)])).clicked() {
             acts.push(git_action(&["push", remote, &format!("refs/tags/{name}")]));
         }
-        if ui.button(format!("Push all tags to {remote}")).clicked() {
+        if ui
+            .button(trf("Push all tags to {remote}", &[("remote", remote)]))
+            .clicked()
+        {
             acts.push(git_action(&["push", remote, "--tags"]));
         }
     }
-    if ui.button("Copy name").clicked() {
+    if ui.button(tr("Copy name")).clicked() {
         ui.ctx().copy_text(name.to_string());
     }
     ui.separator();
-    if ui.button("Delete…").clicked() {
-        acts.push(confirm(format!("Delete tag {name}?"), &["tag", "-d", name]));
+    if ui.button(tr("Delete…")).clicked() {
+        acts.push(confirm(
+            trf("Delete tag {tag}?", &[("tag", name)]),
+            &["tag", "-d", name],
+        ));
     }
     if let Some(remote) = remote
-        && ui.button(format!("Delete from {remote}…")).clicked()
+        && ui.button(trf("Delete from {remote}…", &[("remote", remote)])).clicked()
     {
         acts.push(confirm(
-            format!("Delete tag {name} from {remote}? Your local tag is kept."),
+            trf(
+                "Delete tag {tag} from {remote}? Your local tag is kept.",
+                &[("tag", name), ("remote", remote)],
+            ),
             &["push", remote, "--delete", &format!("refs/tags/{name}")],
         ));
     }

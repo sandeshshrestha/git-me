@@ -6,6 +6,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers};
 
 use super::{Busy, Dialog, FileView, GitMe, PAGE, Palette, Search, Selection, apply_theme};
 use crate::git::{self, DiffTarget, Oid, RefKind};
+use crate::i18n::{tr, trf};
 use crate::settings::{Ai, GraphColumns, Hidden, Theme, Trust};
 use crate::worker::Msg;
 use crate::{ai, launch, scan, update};
@@ -43,6 +44,7 @@ pub(super) enum Action {
     SetEditor(String),
     SetTerminal(String),
     SetFetch(u64),
+    SetLanguage(crate::i18n::Language),
     Palette,
     Theme(Theme),
     SetMarks(BTreeSet<Oid>),
@@ -93,7 +95,9 @@ fn push_args(snap: &git::Snapshot, branch: &str) -> Result<Vec<String>, String> 
         .iter()
         .find(|r| *r == "origin")
         .or(snap.remotes.first())
-        .ok_or("This repository has no remote to push to. Right-click Remote in the sidebar to add one.")?;
+        .ok_or(tr(
+            "This repository has no remote to push to. Right-click Remote in the sidebar to add one.",
+        ))?;
     Ok(vec!["push".into(), "-u".into(), remote.clone(), branch.into()])
 }
 
@@ -275,7 +279,7 @@ impl GitMe {
                 if repo.busy.is_some() {
                     return;
                 }
-                repo.busy = Some(Busy::new("Editing commit message".into()));
+                repo.busy = Some(Busy::new(tr("Editing commit message").into()));
                 let path = repo.path.clone();
                 self.worker.spawn(move || {
                     let result = git::reword(&path, &hash, &message);
@@ -310,12 +314,15 @@ impl GitMe {
                     return;
                 };
                 let keeps = if undo.args[1] == "--soft" {
-                    "Your changes from that commit stay staged."
+                    tr("Your changes from that commit stay staged.")
                 } else {
-                    "Uncommitted changes are kept; git refuses if they would be overwritten."
+                    tr("Uncommitted changes are kept; git refuses if they would be overwritten.")
                 };
                 self.dialog = Some(Dialog::Confirm {
-                    text: format!("Undo \"{}\"? {keeps}", undo.what),
+                    text: trf(
+                        "Undo \"{change}\"? {keeps}",
+                        &[("change", &undo.what), ("keeps", keeps)],
+                    ),
                     args: undo.args.clone(),
                     input: None,
                 });
@@ -329,6 +336,7 @@ impl GitMe {
                     editor: self.settings.editor.clone(),
                     terminal: self.settings.terminal.clone(),
                     fetch_minutes: self.settings.fetch_minutes,
+                    language: self.settings.language,
                     check_updates: self.settings.check_updates,
                     columns: self.settings.columns,
                     test: None,
@@ -426,9 +434,10 @@ impl GitMe {
                     Ok(mut args) => {
                         args.splice(1..1, ["--force-with-lease".into(), "--force-if-includes".into()]);
                         self.dialog = Some(Dialog::Confirm {
-                            text: format!(
+                            text: trf(
                                 "Force push {branch}? The remote branch is replaced with yours. Git refuses if it \
-                                 has commits you haven't pulled."
+                                 has commits you haven't pulled.",
+                                &[("branch", &branch)],
                             ),
                             args,
                             input: None,
@@ -467,17 +476,22 @@ impl GitMe {
                 text.push('\n');
                 match std::fs::write(&file, text) {
                     Ok(()) => self.refresh_status(),
-                    Err(e) => self.error = Some(format!("Could not update .gitignore: {e}")),
+                    Err(e) => {
+                        self.error = Some(trf(
+                            "Could not update .gitignore: {error}",
+                            &[("error", &e.to_string())],
+                        ))
+                    }
                 }
             }
             Action::OpenRepo(path) => self.open(ctx, path),
             Action::PickRepo => {
-                if let Some(path) = rfd::FileDialog::new().set_title("Open repository").pick_folder() {
+                if let Some(path) = rfd::FileDialog::new().set_title(tr("Open repository")).pick_folder() {
                     self.open(ctx, path);
                 }
             }
             Action::InitRepo => {
-                let Some(path) = rfd::FileDialog::new().set_title("New repository").pick_folder() else {
+                let Some(path) = rfd::FileDialog::new().set_title(tr("New repository")).pick_folder() else {
                     return;
                 };
                 match git::run(&path, &["init"]) {
@@ -491,7 +505,7 @@ impl GitMe {
                 if self.cloning.is_some() {
                     return;
                 }
-                self.cloning = Some(Busy::new(format!("Cloning {url}")));
+                self.cloning = Some(Busy::new(trf("Cloning {url}", &[("url", &url)])));
                 let report = self.worker.reporter(None);
                 self.worker.spawn(move || {
                     let parent = dest.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -515,6 +529,11 @@ impl GitMe {
                 {
                     self.error = Some(e);
                 }
+            }
+            Action::SetLanguage(language) => {
+                self.settings.language = language;
+                self.settings.save();
+                crate::i18n::set(language);
             }
             Action::SetFetch(minutes) => {
                 self.settings.fetch_minutes = minutes;

@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 use eframe::egui;
 
 use super::{Action, GitMe, Repo, hint, tilde};
+use crate::i18n::tr;
 
 impl GitMe {
     pub(super) fn tab_paths(&self) -> Vec<&PathBuf> {
@@ -153,8 +154,8 @@ impl GitMe {
                     let add = ui.add_sized([28.0, 28.0], egui::Button::new("+").frame(false));
                     if hint(
                         add,
-                        "New tab  (Ctrl+P)",
-                        "Find and open another repository in a new tab.",
+                        tr("New tab  (Ctrl+P)"),
+                        tr("Find and open another repository in a new tab."),
                         None,
                     )
                     .clicked()

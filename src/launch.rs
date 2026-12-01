@@ -1,6 +1,8 @@
 use std::path::Path;
 use std::process::Command;
 
+use crate::i18n::{tr, trf};
+
 fn spawn(mut cmd: Command) -> std::io::Result<()> {
     let mut child = cmd.spawn()?;
     std::thread::spawn(move || {
@@ -45,8 +47,9 @@ pub fn terminal(command: &str, dir: &Path) -> Result<(), String> {
     let mut cmd = Command::new(program);
     cmd.args(words).arg(dir).current_dir(dir);
     spawn(cmd).map_err(|_| {
-        format!(
-            "Could not start the terminal \"{program}\". Install it, make sure the command is on your PATH, or choose another terminal in Settings."
+        trf(
+            "Could not start the terminal \"{program}\". Install it, make sure the command is on your PATH, or choose another terminal in Settings.",
+            &[("program", program)],
         )
     })
 }
@@ -91,7 +94,7 @@ fn system_terminal(dir: &Path) -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("No terminal found. Choose your terminal in Settings.".into())
+    Err(tr("No terminal found. Choose your terminal in Settings.").into())
 }
 
 pub fn editor(command: &str, path: &Path) -> Result<(), String> {
@@ -120,8 +123,9 @@ pub fn editor(command: &str, path: &Path) -> Result<(), String> {
             return Ok(());
         }
     }
-    Err(format!(
-        "Could not start the editor \"{program}\". Install it, make sure the command is on your PATH, or choose another editor in Settings."
+    Err(trf(
+        "Could not start the editor \"{program}\". Install it, make sure the command is on your PATH, or choose another editor in Settings.",
+        &[("program", program)],
     ))
 }
 

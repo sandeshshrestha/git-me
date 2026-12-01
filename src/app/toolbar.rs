@@ -4,6 +4,7 @@ use eframe::egui::{self, RichText};
 
 use super::{Action, Dialog, GitMe, Repo, confirm, git_action, hint, sidebar, tilde};
 use crate::git::{self, RefKind, RepoState, Snapshot};
+use crate::i18n::{tr, trf};
 use crate::update;
 
 impl GitMe {
@@ -27,35 +28,37 @@ impl GitMe {
                             let (ahead, behind) = upstream.map_or((0, 0), |r| sidebar::ahead_behind(&r.track));
                             sidebar::track(ui, ahead, behind);
                             let text = match upstream.and_then(|r| r.upstream.as_deref()) {
-                                Some(up) => format!(
-                                    "Tracking {up}\n{ahead} commit(s) to push, {behind} commit(s) to pull"
+                                Some(up) => trf(
+                                    "Tracking {upstream}\n{ahead} commit(s) to push, {behind} commit(s) to pull",
+                                    &[("upstream", up), ("ahead", &ahead.to_string()), ("behind", &behind.to_string())],
                                 ),
-                                None => "This branch has no upstream yet. Push it to publish it.".into(),
+                                None => tr("This branch has no upstream yet. Push it to publish it.").into(),
                             };
-                            hint(resp, "Current branch", &text, None);
+                            hint(resp, tr("Current branch"), &text, None);
                         }
                         None => {
-                            let resp = ui.label(RichText::new("detached HEAD").italics());
-                            hint(resp, "Not on a branch", "Create a branch here to keep new commits.", None);
+                            let resp = ui.label(RichText::new(tr("detached HEAD")).italics());
+                            hint(resp, tr("Not on a branch"), tr("Create a branch here to keep new commits."), None);
                         }
                     }
                     ui.separator();
                     let branch = snap.branch.as_deref().unwrap_or("HEAD");
                     ui.add_enabled_ui(idle, |ui| {
                         let fetch = hint(
-                            ui.button("Fetch"),
-                            "Fetch",
-                            "Download new commits, branches and tags from every remote.\nYour files and branches are not changed.",
+                            ui.button(tr("Fetch")),
+                            tr("Fetch"),
+                            tr("Download new commits, branches and tags from every remote.\nYour files and branches are not changed."),
                             Some("git fetch --all --prune"),
                         );
                         if fetch.clicked() {
                             acts.push(git_action(&["fetch", "--all", "--prune"]));
                         }
                         let pull = hint(
-                            ui.button("Pull"),
-                            "Pull",
-                            &format!(
-                                "Fetch the upstream of {branch} and bring its new commits into your working copy.\nRight-click to choose merge or rebase."
+                            ui.button(tr("Pull")),
+                            tr("Pull"),
+                            &trf(
+                                "Fetch the upstream of {branch} and bring its new commits into your working copy.\nRight-click to choose merge or rebase.",
+                                &[("branch", branch)],
                             ),
                             Some("git pull"),
                         );
@@ -63,39 +66,45 @@ impl GitMe {
                             acts.push(git_action(&["pull"]));
                         }
                         pull.context_menu(|ui| {
-                            if ui.button("Pull with merge").clicked() {
+                            if ui.button(tr("Pull with merge")).clicked() {
                                 acts.push(git_action(&["pull", "--no-rebase"]));
                             }
-                            if ui.button("Pull with rebase").clicked() {
+                            if ui.button(tr("Pull with rebase")).clicked() {
                                 acts.push(git_action(&["pull", "--rebase"]));
                             }
                         });
                         let push_text = match upstream.and_then(|r| r.upstream.as_deref()) {
-                            Some(up) => format!("Upload your commits on {branch} to {up}.\nRight-click to force push."),
-                            None => format!("Publish {branch} to the remote and set it as the upstream.\nRight-click to force push."),
+                            Some(up) => trf(
+                                "Upload your commits on {branch} to {upstream}.\nRight-click to force push.",
+                                &[("branch", branch), ("upstream", up)],
+                            ),
+                            None => trf(
+                                "Publish {branch} to the remote and set it as the upstream.\nRight-click to force push.",
+                                &[("branch", branch)],
+                            ),
                         };
                         let push = hint(
-                            ui.add_enabled(snap.branch.is_some(), egui::Button::new("Push")),
-                            "Push",
+                            ui.add_enabled(snap.branch.is_some(), egui::Button::new(tr("Push"))),
+                            tr("Push"),
                             &push_text,
                             Some("git push"),
                         )
-                        .on_disabled_hover_text("Check out a branch to push.");
+                        .on_disabled_hover_text(tr("Check out a branch to push."));
                         if let Some(branch) = &snap.branch {
                             if push.clicked() {
                                 acts.push(Action::Push(branch.clone()));
                             }
                             push.context_menu(|ui| {
-                                if ui.button("Force push…").clicked() {
+                                if ui.button(tr("Force push…")).clicked() {
                                     acts.push(Action::ForcePush(branch.clone()));
                                 }
                             });
                         }
                         ui.separator();
                         let new_branch = hint(
-                            ui.button("Branch"),
-                            "New branch",
-                            "Create a branch from the current commit and check it out.",
+                            ui.button(tr("Branch")),
+                            tr("New branch"),
+                            tr("Create a branch from the current commit and check it out."),
                             Some("git switch -c <name>"),
                         );
                         if new_branch.clicked() {
@@ -106,9 +115,9 @@ impl GitMe {
                             }));
                         }
                         let stash = hint(
-                            ui.button("Stash"),
-                            "Stash",
-                            "Save uncommitted changes, including new files, and clean the working tree. You can pick which files.\nBring them back later with Pop.",
+                            ui.button(tr("Stash")),
+                            tr("Stash"),
+                            tr("Save uncommitted changes, including new files, and clean the working tree. You can pick which files.\nBring them back later with Pop."),
                             Some("git stash push --include-untracked"),
                         );
                         if stash.clicked() {
@@ -125,12 +134,12 @@ impl GitMe {
                             }));
                         }
                         let pop = hint(
-                            ui.add_enabled(!snap.stashes.is_empty(), egui::Button::new("Pop")),
-                            "Pop",
-                            "Restore the most recent stash and remove it from the stash list.",
+                            ui.add_enabled(!snap.stashes.is_empty(), egui::Button::new(tr("Pop"))),
+                            tr("Pop"),
+                            tr("Restore the most recent stash and remove it from the stash list."),
                             Some("git stash pop"),
                         )
-                        .on_disabled_hover_text("There are no stashes to restore.");
+                        .on_disabled_hover_text(tr("There are no stashes to restore."));
                         if pop.clicked() {
                             acts.push(git_action(&["stash", "pop"]));
                         }
@@ -138,12 +147,12 @@ impl GitMe {
                         let undo = snap.undo.as_ref();
                         let ready = undo.is_some_and(|u| u.blocked.is_none());
                         let text = match undo {
-                            Some(u) => format!("Undo the last change on this branch: {}", u.what),
-                            None => "Nothing to undo on this branch.".to_string(),
+                            Some(u) => trf("Undo the last change on this branch: {change}", &[("change", &u.what)]),
+                            None => tr("Nothing to undo on this branch.").to_string(),
                         };
                         let button = hint(
-                            ui.add_enabled(ready, egui::Button::new("Undo")),
-                            "Undo  (Ctrl+Z)",
+                            ui.add_enabled(ready, egui::Button::new(tr("Undo"))),
+                            tr("Undo  (Ctrl+Z)"),
                             &text,
                             undo.map(|u| u.args.join(" ")).as_deref().map(|a| format!("git {a}")).as_deref(),
                         )
@@ -164,9 +173,9 @@ impl GitMe {
     pub(super) fn repo_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
         let small = |text: &str| egui::Button::new(RichText::new(text).size(12.5));
         if hint(
-            ui.add(small("Settings")),
-            "Settings",
-            "Theme, AI commit messages and keyboard shortcuts.",
+            ui.add(small(tr("Settings"))),
+            tr("Settings"),
+            tr("Theme, AI commit messages and keyboard shortcuts."),
             None,
         )
         .clicked()
@@ -175,9 +184,9 @@ impl GitMe {
         }
         ui.separator();
         if hint(
-            ui.add(small("New")),
-            "New repository",
-            "Create an empty Git repository in a folder.",
+            ui.add(small(tr("New"))),
+            tr("New repository"),
+            tr("Create an empty Git repository in a folder."),
             Some("git init"),
         )
         .clicked()
@@ -185,9 +194,9 @@ impl GitMe {
             acts.push(Action::InitRepo);
         }
         if hint(
-            ui.add(small("Clone")),
-            "Clone repository",
-            "Download a repository from a URL.",
+            ui.add(small(tr("Clone"))),
+            tr("Clone repository"),
+            tr("Download a repository from a URL."),
             Some("git clone"),
         )
         .clicked()
@@ -198,9 +207,9 @@ impl GitMe {
             }));
         }
         if hint(
-            ui.add(small("Open")),
-            "Open repository",
-            "Pick a folder to open in a new tab. Ctrl+P finds repositories for you.",
+            ui.add(small(tr("Open"))),
+            tr("Open repository"),
+            tr("Pick a folder to open in a new tab. Ctrl+P finds repositories for you."),
             None,
         )
         .clicked()
@@ -216,13 +225,14 @@ impl GitMe {
                 if let Some(repo) = &self.repo {
                     ui.weak(tilde(&repo.path));
                     let more = if repo.snap.history.more { "+" } else { "" };
-                    ui.weak(format!("{}{more} commits", repo.snap.commits.len()));
+                    let count = format!("{}{more}", repo.snap.commits.len());
+                    ui.weak(trf("{count} commits", &[("count", &count)]));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(self.git_version.as_deref().unwrap_or("git not found"));
+                    ui.weak(self.git_version.as_deref().unwrap_or(tr("git not found")));
                     ui.weak("·");
                     if let Some(latest) = self.update() {
-                        let link = ui.link(format!("Update to {latest}"));
+                        let link = ui.link(trf("Update to {version}", &[("version", latest)]));
                         if link.on_hover_text(update::PAGE).clicked() {
                             acts.push(Action::Download);
                         }
@@ -250,7 +260,7 @@ impl GitMe {
             .frame(egui::Frame::new().fill(fill).inner_margin(8))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Dismiss").clicked() {
+                    if ui.button(tr("Dismiss")).clicked() {
                         dismiss = true;
                     }
                     egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
@@ -299,19 +309,26 @@ impl GitMe {
                     }
                     match progress.and_then(|p| p.step) {
                         Some((done, total)) => {
-                            ui.label(RichText::new(format!("Rebasing commit {done} of {total}")).strong());
+                            let text = trf(
+                                "Rebasing commit {done} of {total}",
+                                &[("done", &done.to_string()), ("total", &total.to_string())],
+                            );
+                            ui.label(RichText::new(text).strong());
                             ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).desired_width(240.0));
                         }
                         None => match progress.and_then(|p| p.left) {
                             Some(left) => {
-                                ui.label(RichText::new(format!("Applying commits, {left} left")).strong());
+                                let text = trf("Applying commits, {left} left", &[("left", &left.to_string())]);
+                                ui.label(RichText::new(text).strong());
                             }
                             None => {
                                 ui.label(RichText::new(label.as_str()).strong());
                             }
                         },
                     }
-                    ui.weak("Working… you can keep browsing, actions are paused until it finishes.");
+                    ui.weak(tr(
+                        "Working… you can keep browsing, actions are paused until it finishes.",
+                    ));
                 });
             });
     }
@@ -319,45 +336,48 @@ impl GitMe {
     pub(super) fn state_banner(ui: &mut egui::Ui, snap: &Snapshot, acts: &mut Vec<Action>) {
         let (what, cont, skip, abort): (&str, &[&str], &[&str], &[&str]) = match snap.state {
             RepoState::Clean => return,
-            RepoState::Merging => ("Merge", &["commit", "--no-edit"], &[], &["merge", "--abort"]),
+            RepoState::Merging => (tr("Merge"), &["commit", "--no-edit"], &[], &["merge", "--abort"]),
             RepoState::Rebasing => (
-                "Rebase",
+                tr("Rebase"),
                 &["rebase", "--continue"],
                 &["rebase", "--skip"],
                 &["rebase", "--abort"],
             ),
             RepoState::CherryPicking => (
-                "Cherry-pick",
+                tr("Cherry-pick"),
                 &["cherry-pick", "--continue"],
                 &["cherry-pick", "--skip"],
                 &["cherry-pick", "--abort"],
             ),
             RepoState::Reverting => (
-                "Revert",
+                tr("Revert"),
                 &["revert", "--continue"],
                 &["revert", "--skip"],
                 &["revert", "--abort"],
             ),
         };
         let progress = snap.progress.as_ref();
-        let mut title = format!("{what} paused");
+        let mut title = trf("{action} paused", &[("action", what)]);
         if let Some((done, total)) = progress.and_then(|p| p.step) {
-            title += &format!(" at commit {done} of {total}");
+            title += &trf(
+                " at commit {done} of {total}",
+                &[("done", &done.to_string()), ("total", &total.to_string())],
+            );
         }
         if let Some(hash) = progress.and_then(|p| p.stopped_at.as_deref()) {
             title += &format!(" ({hash})");
         }
         if let Some(more) = progress.and_then(|p| p.left).filter(|&left| left > 1) {
-            title += &format!(", {} more after this", more - 1);
+            title += &trf(", {count} more after this", &[("count", &(more - 1).to_string())]);
         }
         let conflicts = snap.status.unstaged.iter().filter(|f| f.code == 'U').count();
-        let next = if conflicts > 0 {
-            format!(
-                "{conflicts} conflicted file{}: open each one, pick ours or theirs or edit it, then mark it resolved.",
-                if conflicts == 1 { "" } else { "s" }
-            )
-        } else {
-            "No conflicts left. Stage your changes and continue.".to_string()
+        let next = match conflicts {
+            0 => tr("No conflicts left. Stage your changes and continue.").to_string(),
+            1 => tr("1 conflicted file: open it, pick ours or theirs or edit it, then mark it resolved.").to_string(),
+            n => trf(
+                "{count} conflicted files: open each one, pick ours or theirs or edit it, then mark it resolved.",
+                &[("count", &n.to_string())],
+            ),
         };
         let fill = if ui.visuals().dark_mode {
             egui::Color32::from_rgb(80, 62, 20)
@@ -371,11 +391,14 @@ impl GitMe {
                     ui.label(RichText::new(title).strong());
                     ui.label(next);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let abort_text = format!("Abort the {} and go back to where you started?", what.to_lowercase());
+                        let abort_text = trf(
+                            "Abort the {action} and go back to where you started?",
+                            &[("action", &what.to_lowercase())],
+                        );
                         if hint(
-                            ui.button("Abort"),
-                            "Abort",
-                            "Undo everything done so far and return to the state before you started.",
+                            ui.button(tr("Abort")),
+                            tr("Abort"),
+                            tr("Undo everything done so far and return to the state before you started."),
                             Some(&abort.join(" ")),
                         )
                         .clicked()
@@ -384,24 +407,24 @@ impl GitMe {
                         }
                         if !skip.is_empty()
                             && hint(
-                                ui.button("Skip commit"),
-                                "Skip commit",
-                                "Drop this commit and carry on with the next one.",
+                                ui.button(tr("Skip commit")),
+                                tr("Skip commit"),
+                                tr("Drop this commit and carry on with the next one."),
                                 Some(&skip.join(" ")),
                             )
                             .clicked()
                         {
-                            acts.push(confirm("Skip this commit? Its changes will not be applied.", skip));
+                            acts.push(confirm(tr("Skip this commit? Its changes will not be applied."), skip));
                         }
                         let ready = conflicts == 0;
-                        let resp = ui.add_enabled(ready, egui::Button::new("Continue"));
+                        let resp = ui.add_enabled(ready, egui::Button::new(tr("Continue")));
                         if hint(
                             resp,
-                            "Continue",
-                            "Commit the resolved changes and carry on.",
+                            tr("Continue"),
+                            tr("Commit the resolved changes and carry on."),
                             Some(&cont.join(" ")),
                         )
-                        .on_disabled_hover_text("Resolve and mark every conflicted file first.")
+                        .on_disabled_hover_text(tr("Resolve and mark every conflicted file first."))
                         .clicked()
                         {
                             acts.push(git_action(cont));
@@ -416,57 +439,61 @@ impl GitMe {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() * 0.12);
                 ui.label(RichText::new("GitMe").size(32.0).strong());
-                ui.weak("Free, open source Git client");
+                ui.weak(tr("Free, open source Git client"));
                 ui.add_space(8.0);
                 if self.git_version.is_none() {
                     ui.colored_label(
                         ui.visuals().error_fg_color,
-                        "GitMe needs Git, and it isn't installed yet.",
+                        tr("GitMe needs Git, and it isn't installed yet."),
                     );
                     ui.add_space(6.0);
                     let how = if cfg!(target_os = "macos") {
-                        "Install Git opens Apple's installer for the Command Line Tools, which include Git. Click \
-                         Install there; GitMe picks Git up as soon as you come back."
+                        tr(
+                            "Install Git opens Apple's installer for the Command Line Tools, which include Git. Click \
+                         Install there; GitMe picks Git up as soon as you come back.",
+                        )
                     } else if cfg!(windows) {
-                        "Install Git opens the Git for Windows download page. Run the installer, then come back."
+                        tr("Install Git opens the Git for Windows download page. Run the installer, then come back.")
                     } else {
-                        "Install it with your package manager, for example sudo apt install git, sudo dnf install \
-                         git or sudo pacman -S git, then come back."
+                        tr(
+                            "Install it with your package manager, for example sudo apt install git, sudo dnf install \
+                         git or sudo pacman -S git, then come back.",
+                        )
                     };
                     ui.label(how);
                     ui.horizontal(|ui| {
                         ui.add_space((ui.available_width() - 210.0).max(0.0) / 2.0);
-                        if ui.button("Install Git").clicked() {
+                        if ui.button(tr("Install Git")).clicked() {
                             acts.push(Action::InstallGit);
                         }
-                        if ui.button("Check again").clicked() {
+                        if ui.button(tr("Check again")).clicked() {
                             acts.push(Action::CheckGit);
                         }
                     });
                 }
                 ui.add_space(16.0);
                 let size = egui::vec2(220.0, 30.0);
-                if ui.add_sized(size, egui::Button::new("Open repository…")).clicked() {
+                if ui.add_sized(size, egui::Button::new(tr("Open repository…"))).clicked() {
                     acts.push(Action::PickRepo);
                 }
                 if ui
-                    .add_sized(size, egui::Button::new("Find repository…  (Ctrl+P)"))
+                    .add_sized(size, egui::Button::new(tr("Find repository…  (Ctrl+P)")))
                     .clicked()
                 {
                     acts.push(Action::Palette);
                 }
-                if ui.add_sized(size, egui::Button::new("Clone repository…")).clicked() {
+                if ui.add_sized(size, egui::Button::new(tr("Clone repository…"))).clicked() {
                     acts.push(Action::Dialog(Dialog::Clone {
                         url: String::new(),
                         parent: String::new(),
                     }));
                 }
-                if ui.add_sized(size, egui::Button::new("New repository…")).clicked() {
+                if ui.add_sized(size, egui::Button::new(tr("New repository…"))).clicked() {
                     acts.push(Action::InitRepo);
                 }
                 if !self.settings.recent.is_empty() {
                     ui.add_space(24.0);
-                    ui.label(RichText::new("Recent").strong());
+                    ui.label(RichText::new(tr("Recent")).strong());
                     ui.add_space(4.0);
                     for path in &self.settings.recent {
                         let name = path

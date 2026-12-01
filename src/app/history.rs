@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 use crate::git::{Commit, Oid, Ref, RefKind, Snapshot};
 use crate::graph::Row;
+use crate::i18n::{tr, trf};
 use crate::settings::{GraphColumns, Hidden};
 
 const ROW: f32 = 32.0;
@@ -82,14 +83,14 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, shown: GraphColumns, avatars: &A
 
     let (header, resp) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::click());
     paint_header(ui, header, &Columns::new(header, repo.snap.layout.width, shown));
-    let resp = resp.on_hover_text("Right-click to choose columns");
+    let resp = resp.on_hover_text(tr("Right-click to choose columns"));
     egui::Popup::context_menu(&resp)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             let mut columns = shown;
-            ui.checkbox(&mut columns.author, "Author");
-            ui.checkbox(&mut columns.date, "Date");
-            ui.checkbox(&mut columns.sha, "SHA");
+            ui.checkbox(&mut columns.author, tr("Author"));
+            ui.checkbox(&mut columns.date, tr("Date"));
+            ui.checkbox(&mut columns.sha, tr("SHA"));
             if columns != shown {
                 acts.push(Action::SetColumns(columns));
             }
@@ -131,7 +132,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, shown: GraphColumns, avatars: &A
             } else if view.loading_more {
                 ui.put(rect.shrink(4.0), egui::Spinner::new());
             } else if ui
-                .put(rect.shrink(4.0), egui::Button::new("Load more commits"))
+                .put(rect.shrink(4.0), egui::Button::new(tr("Load more commits")))
                 .clicked()
             {
                 acts.push(Action::LoadMore);
@@ -153,7 +154,7 @@ fn search_bar(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
             ui.horizontal(|ui| {
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut search.query)
-                        .hint_text("Search message, author, hash or file name")
+                        .hint_text(tr("Search message, author, hash or file name"))
                         .desired_width(340.0),
                 );
                 if std::mem::take(&mut search.focus) {
@@ -170,31 +171,34 @@ fn search_bar(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
                 let total = search.total;
                 if search.seeking {
                     ui.spinner();
-                    ui.weak("Loading older history…");
+                    ui.weak(tr("Loading older history…"));
                 } else if !search.query.trim().is_empty() {
                     let searching = search.typed.is_some();
                     match search.current {
-                        Some(c) => ui.label(format!("{} of {total}", c + 1)),
-                        None if total == 1 => ui.label("1 match"),
-                        None if total > 0 => ui.label(format!("{total} matches")),
-                        None if searching => ui.weak("Searching…"),
-                        None => ui.weak("No matches"),
+                        Some(c) => ui.label(trf(
+                            "{current} of {total}",
+                            &[("current", &(c + 1).to_string()), ("total", &total.to_string())],
+                        )),
+                        None if total == 1 => ui.label(tr("1 match")),
+                        None if total > 0 => ui.label(trf("{count} matches", &[("count", &total.to_string())])),
+                        None if searching => ui.weak(tr("Searching…")),
+                        None => ui.weak(tr("No matches")),
                     };
                     let unloaded = total - search.matches.len();
                     if unloaded > 0 {
-                        ui.weak(format!("({unloaded} in older history)"));
+                        ui.weak(trf("({count} in older history)", &[("count", &unloaded.to_string())]));
                     }
                 }
                 ui.add_enabled_ui(total > 0 && !search.seeking, |ui| {
-                    if ui.button("Previous").on_hover_text("Shift+Enter").clicked() {
+                    if ui.button(tr("Previous")).on_hover_text("Shift+Enter").clicked() {
                         acts.push(Action::SearchStep(false));
                     }
-                    if ui.button("Next").on_hover_text("Enter").clicked() {
+                    if ui.button(tr("Next")).on_hover_text("Enter").clicked() {
                         acts.push(Action::SearchStep(true));
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Close").on_hover_text("Esc").clicked() {
+                    if ui.button(tr("Close")).on_hover_text("Esc").clicked() {
                         acts.push(Action::Escape);
                     }
                 });
@@ -246,17 +250,17 @@ fn paint_header(ui: &egui::Ui, rect: Rect, cols: &Columns) {
     let label = |x: f32, align: Align2, text: &str| {
         painter.text(pos2(x, y), align, text, font.clone(), color);
     };
-    label(rect.left() + 10.0, Align2::LEFT_CENTER, "BRANCH / TAG");
-    label(cols.graph_left + 6.0, Align2::LEFT_CENTER, "GRAPH");
-    label(cols.message_left + 10.0, Align2::LEFT_CENTER, "COMMIT MESSAGE");
+    label(rect.left() + 10.0, Align2::LEFT_CENTER, tr("BRANCH / TAG"));
+    label(cols.graph_left + 6.0, Align2::LEFT_CENTER, tr("GRAPH"));
+    label(cols.message_left + 10.0, Align2::LEFT_CENTER, tr("COMMIT MESSAGE"));
     if let Some(x) = cols.author {
-        label(x, Align2::LEFT_CENTER, "AUTHOR");
+        label(x, Align2::LEFT_CENTER, tr("AUTHOR"));
     }
     if let Some(x) = cols.date {
-        label(x, Align2::LEFT_CENTER, "DATE");
+        label(x, Align2::LEFT_CENTER, tr("DATE"));
     }
     if cols.sha.is_some() {
-        label(cols.right - 8.0, Align2::RIGHT_CENTER, "SHA");
+        label(cols.right - 8.0, Align2::RIGHT_CENTER, tr("SHA"));
     }
     painter.line_segment(
         [rect.left_bottom(), rect.right_bottom()],
@@ -391,7 +395,7 @@ fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, rep
     let wip = painter.text(
         pos2(cols.message_left + 12.0, center.y),
         Align2::LEFT_CENTER,
-        "// WIP",
+        tr("// WIP"),
         font.clone(),
         weak,
     );
@@ -723,18 +727,18 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     let n = picked.len();
     let merges = picked.iter().any(|c| c.parents.len() > 1);
     let mainline: &[&str] = if merges { &["-m", "1"] } else { &[] };
-    ui.weak(format!("{n} commits selected"));
+    ui.weak(trf("{count} commits selected", &[("count", &n.to_string())]));
     if n == 2
         && ui
-            .button("Compare these 2 commits")
-            .on_hover_text("Every file that differs between them")
+            .button(tr("Compare these 2 commits"))
+            .on_hover_text(tr("Every file that differs between them"))
             .clicked()
     {
         acts.push(Action::Compare(picked[1].hash.to_string(), picked[0].hash.to_string()));
     }
     if ui
-        .button(format!("Cherry-pick {n} commits"))
-        .on_hover_text("Applied oldest first")
+        .button(trf("Cherry-pick {count} commits", &[("count", &n.to_string())]))
+        .on_hover_text(tr("Applied oldest first"))
         .clicked()
     {
         let hashes: Vec<String> = picked.iter().rev().map(|c| c.hash.to_string()).collect();
@@ -742,8 +746,8 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         acts.push(git_action(&[&["cherry-pick"], mainline, &hashes].concat()));
     }
     if ui
-        .button(format!("Revert {n} commits"))
-        .on_hover_text("Reverted newest first")
+        .button(trf("Revert {count} commits", &[("count", &n.to_string())]))
+        .on_hover_text(tr("Reverted newest first"))
         .clicked()
     {
         let hashes: Vec<String> = picked.iter().map(|c| c.hash.to_string()).collect();
@@ -751,7 +755,7 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         acts.push(git_action(&[&["revert", "--no-edit"], mainline, &hashes].concat()));
     }
     ui.separator();
-    if ui.button("Clear selection").clicked() {
+    if ui.button(tr("Clear selection")).clicked() {
         acts.push(Action::SetMarks(Default::default()));
     }
 }
@@ -759,17 +763,17 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
 fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<Action>) {
     let hash = &commit.hash.to_string();
     let head = repo.snap.branch.as_deref().unwrap_or("HEAD");
-    if ui.button("Checkout this commit").clicked() {
+    if ui.button(tr("Checkout this commit")).clicked() {
         acts.push(git_action(&["switch", "--detach", hash]));
     }
-    if ui.button("New branch here…").clicked() {
+    if ui.button(tr("New branch here…")).clicked() {
         acts.push(Action::Dialog(Dialog::Branch {
             at: hash.to_string(),
             name: String::new(),
             checkout: true,
         }));
     }
-    if ui.button("New tag here…").clicked() {
+    if ui.button(tr("New tag here…")).clicked() {
         acts.push(Action::Dialog(Dialog::Tag {
             at: hash.to_string(),
             name: String::new(),
@@ -777,22 +781,25 @@ fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<A
     }
     ui.separator();
     let mainline: &[&str] = if commit.parents.len() > 1 { &["-m", "1"] } else { &[] };
-    if ui.button("Cherry-pick").clicked() {
+    if ui.button(tr("Cherry-pick")).clicked() {
         acts.push(git_action(&[&["cherry-pick"], mainline, &[hash]].concat()));
     }
-    if ui.button("Revert").clicked() {
+    if ui.button(tr("Revert")).clicked() {
         acts.push(git_action(&[&["revert", "--no-edit"], mainline, &[hash]].concat()));
     }
-    ui.menu_button(format!("Reset {head} to here"), |ui| {
-        if ui.button("Soft: keep changes staged").clicked() {
+    ui.menu_button(trf("Reset {head} to here", &[("head", head)]), |ui| {
+        if ui.button(tr("Soft: keep changes staged")).clicked() {
             acts.push(git_action(&["reset", "--soft", hash]));
         }
-        if ui.button("Mixed: keep changes unstaged").clicked() {
+        if ui.button(tr("Mixed: keep changes unstaged")).clicked() {
             acts.push(git_action(&["reset", "--mixed", hash]));
         }
-        if ui.button("Hard: discard all changes…").clicked() {
+        if ui.button(tr("Hard: discard all changes…")).clicked() {
             acts.push(confirm(
-                format!("Reset {head} to {} and discard all uncommitted changes?", short(hash)),
+                trf(
+                    "Reset {head} to {commit} and discard all uncommitted changes?",
+                    &[("head", head), ("commit", short(hash))],
+                ),
                 &["reset", "--hard", hash],
             ));
         }
@@ -800,14 +807,14 @@ fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<A
     if repo.snap.branch.is_some()
         && repo.snap.head.as_deref() != Some(hash)
         && ui
-            .button("Interactive rebase from here…")
-            .on_hover_text("Reorder, squash, edit or drop the commits made after this one")
+            .button(tr("Interactive rebase from here…"))
+            .on_hover_text(tr("Reorder, squash, edit or drop the commits made after this one"))
             .clicked()
     {
         acts.push(Action::PlanRebase(hash.to_string()));
     }
     ui.separator();
-    if ui.button("Copy commit hash").clicked() {
+    if ui.button(tr("Copy commit hash")).clicked() {
         ui.ctx().copy_text(hash.to_string());
     }
 }

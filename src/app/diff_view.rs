@@ -6,6 +6,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, v
 use super::details::status_color;
 use super::{Action, Dialog, Repo, git_action};
 use crate::git::{Diff, DiffLine, DiffTarget, LineKind, RepoState};
+use crate::i18n::{tr, trf};
 
 const LINE: f32 = 18.0;
 const STAGE: &[&str] = &["apply", "--cached", "--recount", "--whitespace=nowarn", "-"];
@@ -32,17 +33,13 @@ fn patch_action(diff: &Diff, picked: &BTreeSet<usize>, mode: Mode, discard: bool
     let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     Some(match (mode, discard) {
         (_, true) => Action::Dialog(Dialog::Confirm {
-            text: "Discard the selected changes from your working copy? This can't be undone.".into(),
+            text: tr("Discard the selected changes from your working copy? This can't be undone.").into(),
             args: args(DISCARD),
             input: Some(patch),
         }),
         (Mode::Unstage, false) => Action::Patch(args(UNSTAGE), patch),
         _ => Action::Patch(args(STAGE), patch),
     })
-}
-
-fn plural(n: usize) -> &'static str {
-    if n == 1 { "line" } else { "lines" }
 }
 
 pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Action>) {
@@ -76,22 +73,25 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                 ui.label(RichText::new(&file.path).strong());
                 ui.weak(match target {
                     DiffTarget::Commit { hash, .. } => super::short(hash).to_string(),
-                    DiffTarget::Range { from, to, .. } => format!("{} to {}", super::short(from), super::short(to)),
-                    DiffTarget::Staged(_) => "staged".into(),
-                    DiffTarget::Unstaged(_) => "unstaged".into(),
+                    DiffTarget::Range { from, to, .. } => trf(
+                        "{from} to {to}",
+                        &[("from", super::short(from)), ("to", super::short(to))],
+                    ),
+                    DiffTarget::Staged(_) => tr("staged").into(),
+                    DiffTarget::Unstaged(_) => tr("unstaged").into(),
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Close").on_hover_text("Esc").clicked() {
+                    if ui.button(tr("Close")).on_hover_text("Esc").clicked() {
                         acts.push(Action::CloseDiff);
                     }
                     let image = matches!(diff, Some(Ok(d)) if d.images.is_some());
                     let can_split = matches!(diff, Some(Ok(d)) if !d.combined && d.images.is_none());
                     if can_split {
-                        let label = if split { "Unified" } else { "Split" };
+                        let label = if split { tr("Unified") } else { tr("Split") };
                         let tip = if split {
-                            "Show changes in one column"
+                            tr("Show changes in one column")
                         } else {
-                            "Show old and new side by side"
+                            tr("Show old and new side by side")
                         };
                         if ui.button(label).on_hover_text(tip).clicked() {
                             acts.push(Action::SetSplit(!split));
@@ -99,14 +99,25 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                     }
                     if let (Some(Ok(diff)), false) = (diff, picked.is_empty()) {
                         let n = picked.len();
-                        if ui.button("Clear").clicked() {
+                        let count = n.to_string();
+                        let count = [("count", count.as_str())];
+                        let lines = |one: &str, many: String| if n == 1 { one.to_string() } else { many };
+                        if ui.button(tr("Clear")).clicked() {
                             picked.clear();
                         }
-                        if mode == Mode::Stage && ui.button(format!("Discard {n} {}", plural(n))).clicked() {
+                        if mode == Mode::Stage
+                            && ui
+                                .button(lines(tr("Discard 1 line"), trf("Discard {count} lines", &count)))
+                                .clicked()
+                        {
                             acts.extend(patch_action(diff, picked, mode, true));
                         }
-                        let label = if mode == Mode::Unstage { "Unstage" } else { "Stage" };
-                        if ui.button(format!("{label} {n} {}", plural(n))).clicked() {
+                        let label = if mode == Mode::Unstage {
+                            lines(tr("Unstage 1 line"), trf("Unstage {count} lines", &count))
+                        } else {
+                            lines(tr("Stage 1 line"), trf("Stage {count} lines", &count))
+                        };
+                        if ui.button(label).clicked() {
                             acts.extend(patch_action(diff, picked, mode, false));
                         }
                         return;
@@ -115,39 +126,39 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                         DiffTarget::Unstaged(f) if f.code == 'U' => {
                             let path = f.path.as_str();
                             if ui
-                                .button("Mark resolved")
-                                .on_hover_text("Stage the file as resolved")
+                                .button(tr("Mark resolved"))
+                                .on_hover_text(tr("Stage the file as resolved"))
                                 .clicked()
                             {
                                 acts.push(git_action(&["add", "--", path]));
                             }
                             if ui
-                                .button("Use theirs")
+                                .button(tr("Use theirs"))
                                 .on_hover_text(if rebasing {
-                                    "Keep the version from your commit being replayed"
+                                    tr("Keep the version from your commit being replayed")
                                 } else {
-                                    "Take the incoming version"
+                                    tr("Take the incoming version")
                                 })
                                 .clicked()
                             {
                                 acts.push(git_action(&["checkout", "--theirs", "--", path]));
                             }
                             if ui
-                                .button("Use ours")
+                                .button(tr("Use ours"))
                                 .on_hover_text(if rebasing {
-                                    "Keep the version from the branch you're rebasing onto"
+                                    tr("Keep the version from the branch you're rebasing onto")
                                 } else {
-                                    "Keep the current branch's version"
+                                    tr("Keep the current branch's version")
                                 })
                                 .clicked()
                             {
                                 acts.push(git_action(&["checkout", "--ours", "--", path]));
                             }
                         }
-                        DiffTarget::Unstaged(f) if ui.button("Stage file").clicked() => {
+                        DiffTarget::Unstaged(f) if ui.button(tr("Stage file")).clicked() => {
                             acts.push(git_action(&["add", "--", &f.path]));
                         }
-                        DiffTarget::Staged(f) if ui.button("Unstage file").clicked() => {
+                        DiffTarget::Staged(f) if ui.button(tr("Unstage file")).clicked() => {
                             let mut args = vec!["reset", "-q", "--"];
                             args.extend(f.old_path.as_deref());
                             args.push(&f.path);
@@ -155,11 +166,11 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                         }
                         _ => {}
                     }
-                    if ui.button("Open file").clicked() {
+                    if ui.button(tr("Open file")).clicked() {
                         acts.push(Action::OpenFile(file.path.clone()));
                     }
                     if file.code != '?' {
-                        if file.code != 'D' && !image && ui.button("Blame").clicked() {
+                        if file.code != 'D' && !image && ui.button(tr("Blame")).clicked() {
                             let rev = match target {
                                 DiffTarget::Commit { hash, .. } | DiffTarget::Range { to: hash, .. } => {
                                     Some(hash.clone())
@@ -168,7 +179,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                             };
                             acts.push(Action::Blame(file.path.clone(), rev));
                         }
-                        if ui.button("History").clicked() {
+                        if ui.button(tr("History")).clicked() {
                             acts.push(Action::FileHistory(file.path.clone()));
                         }
                     }
@@ -319,14 +330,14 @@ fn hunk_buttons(ui: &mut egui::Ui, rect: Rect, diff: &Diff, i: usize, mode: Mode
             .clicked()
     };
     let label = if mode == Mode::Unstage {
-        "Unstage hunk"
+        tr("Unstage hunk")
     } else {
-        "Stage hunk"
+        tr("Stage hunk")
     };
     if button(ui, label) {
         acts.extend(patch_action(diff, &hunk, mode, false));
     }
-    if mode == Mode::Stage && button(ui, "Discard hunk") {
+    if mode == Mode::Stage && button(ui, tr("Discard hunk")) {
         acts.extend(patch_action(diff, &hunk, mode, true));
     }
 }
@@ -343,12 +354,12 @@ fn image_pair(ui: &mut egui::Ui, images: &[Option<egui::TextureHandle>; 2]) {
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.add_space(10.0);
         ui.columns(2, |columns| {
-            for (ui, (title, image)) in columns.iter_mut().zip(["Before", "After"].iter().zip(images)) {
+            for (ui, (title, image)) in columns.iter_mut().zip([tr("Before"), tr("After")].iter().zip(images)) {
                 ui.vertical_centered(|ui| {
                     ui.weak(*title);
                     ui.add_space(6.0);
                     let Some(texture) = image else {
-                        ui.weak("Not in this version");
+                        ui.weak(tr("Not in this version"));
                         return;
                     };
                     let size = texture.size_vec2();
@@ -454,7 +465,7 @@ fn body(
                 );
 
                 let resp = if selectable {
-                    resp.on_hover_text("Click to select this line, Shift-click to select a range")
+                    resp.on_hover_text(tr("Click to select this line, Shift-click to select a range"))
                 } else {
                     resp
                 };

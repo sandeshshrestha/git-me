@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, Align2, Key, Modifiers, RichText, Sense, vec2};
 
 use super::{Action, Palette, tilde};
+use crate::i18n::{tr, trf};
 
 fn matches(path: &Path, terms: &[String]) -> bool {
     let text = tilde(path).to_lowercase();
@@ -56,7 +57,7 @@ pub fn show(
         ui.set_width(560.0);
         let input = ui.add(
             egui::TextEdit::singleline(&mut state.query)
-                .hint_text("Search repositories")
+                .hint_text(tr("Search repositories"))
                 .desired_width(f32::INFINITY)
                 .font(egui::TextStyle::Heading),
         );
@@ -84,7 +85,7 @@ pub fn show(
                     ui.label(location);
                     if *is_recent {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.weak("recent");
+                            ui.weak(tr("recent"));
                         });
                     }
                 })
@@ -108,12 +109,12 @@ pub fn show(
         let resp = ui
             .horizontal(|ui| {
                 ui.set_min_width(ui.available_width());
-                let mut text = RichText::new("Browse for a folder…");
+                let mut text = RichText::new(tr("Browse for a folder…"));
                 if selected {
                     text = text.color(ui.visuals().selection.stroke.color);
                 }
                 ui.label(text);
-                ui.weak("for repositories outside your home folder or deeper than 4 levels");
+                ui.weak(tr("for repositories outside your home folder or deeper than 4 levels"));
             })
             .response
             .interact(Sense::click());
@@ -132,12 +133,15 @@ pub fn show(
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.weak("Up/Down select · Enter open · Esc close");
+            ui.weak(tr("Up/Down select · Enter open · Esc close"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match found {
-                Some(found) => ui.weak(format!("Found {} repositories", found.len())),
+                Some(found) => ui.weak(trf(
+                    "Found {count} repositories",
+                    &[("count", &found.len().to_string())],
+                )),
                 None => {
                     ui.spinner();
-                    ui.weak("Searching your home folder…")
+                    ui.weak(tr("Searching your home folder…"))
                 }
             });
         });

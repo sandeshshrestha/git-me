@@ -4,6 +4,7 @@ use eframe::egui;
 
 use super::{Action, Dialog, FileView, GitMe, Selection, now};
 use crate::git::{self, DiffTarget, RepoState};
+use crate::i18n::tr;
 use crate::worker::Msg;
 
 impl GitMe {
@@ -95,7 +96,7 @@ impl GitMe {
                             && !paused
                         {
                             let cancelled = e.contains("unable to read askpass response");
-                            self.error = Some(if cancelled { "Sign-in cancelled.".into() } else { e });
+                            self.error = Some(if cancelled { tr("Sign-in cancelled.").into() } else { e });
                         }
                         Self::load(&self.worker, repo);
                         if let Some((args, input)) = repo.queue.pop_front() {

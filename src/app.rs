@@ -49,6 +49,7 @@ enum Dialog {
         editor: String,
         terminal: String,
         fetch_minutes: u64,
+        language: crate::i18n::Language,
         check_updates: bool,
         columns: GraphColumns,
         test: Option<Result<String, String>>,
@@ -326,6 +327,7 @@ impl GitMe {
         let settings = Settings::load();
         apply_theme(&cc.egui_ctx, settings.theme);
         cc.egui_ctx.set_zoom_factor(settings.zoom);
+        crate::i18n::set(settings.language);
         let worker = Worker::new(cc.egui_ctx.clone());
         let avatars = Avatars::new(worker.sender(), cc.egui_ctx.clone(), settings.author_pictures);
         let mut app = Self {
