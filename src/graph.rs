@@ -1,4 +1,4 @@
-use crate::git::Commit;
+use crate::git::{Commit, Oid};
 
 pub struct Seg {
     pub from: u16,
@@ -24,7 +24,7 @@ fn seg(from: usize, to: usize, color: usize, lower: bool) -> Seg {
 
 #[derive(Default)]
 pub struct Layout {
-    lanes: Vec<Option<(String, usize)>>,
+    lanes: Vec<Option<(Oid, usize)>>,
     next_color: usize,
     pub width: usize,
 }
@@ -33,14 +33,14 @@ impl Layout {
     pub fn extend(&mut self, commits: &[Commit], rows: &mut Vec<Row>) {
         rows.reserve(commits.len());
         for commit in commits {
-            let hash = commit.hash.as_str();
-            let expects = |lane: &Option<(String, usize)>| lane.as_ref().is_some_and(|(h, _)| h == hash);
+            let hash = commit.hash;
+            let expects = |lane: &Option<(Oid, usize)>| lane.as_ref().is_some_and(|(h, _)| *h == hash);
             let found = self.lanes.iter().position(expects);
             let mut segs = Vec::with_capacity(self.lanes.len() * 2 + 2);
 
             for (i, lane) in self.lanes.iter().enumerate() {
                 if let Some((h, color)) = lane {
-                    let to = if h == hash { found.unwrap_or(i) } else { i };
+                    let to = if *h == hash { found.unwrap_or(i) } else { i };
                     segs.push(seg(i, to, *color, false));
                 }
             }
@@ -66,7 +66,7 @@ impl Layout {
 
             for (n, parent) in commit.parents.iter().enumerate() {
                 if n == 0 && self.lanes[col].is_none() {
-                    self.lanes[col] = Some((parent.clone(), color));
+                    self.lanes[col] = Some((*parent, color));
                     segs.push(seg(col, col, color, true));
                     continue;
                 }
@@ -80,7 +80,7 @@ impl Layout {
                     continue;
                 }
                 let k = self.free_lane();
-                self.lanes[k] = Some((parent.clone(), self.next_color));
+                self.lanes[k] = Some((*parent, self.next_color));
                 segs.push(seg(col, k, self.next_color, true));
                 self.next_color += 1;
             }

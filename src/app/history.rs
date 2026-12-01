@@ -7,7 +7,7 @@ use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, short};
 use crate::avatar::Avatars;
 use std::collections::HashMap;
 
-use crate::git::{Commit, Ref, RefKind, Snapshot};
+use crate::git::{Commit, Oid, Ref, RefKind, Snapshot};
 use crate::graph::Row;
 use crate::settings::{GraphColumns, Hidden};
 
@@ -115,7 +115,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, shown: GraphColumns, avatars: &A
         .snap
         .head
         .as_ref()
-        .and_then(|h| view.snap.commits.iter().position(|c| &c.hash == h));
+        .and_then(|h| view.snap.commits.iter().position(|c| c.hash == *h));
 
     let output = area.show_rows(ui, ROW, total, |ui, range| {
         for i in range {
@@ -222,7 +222,7 @@ fn keyboard(ui: &egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
     }
     let current = match &repo.selection {
         Selection::Wip => (wip == 1).then_some(0),
-        Selection::Commit(hash) => repo.snap.commits.iter().position(|c| &c.hash == hash).map(|i| i + wip),
+        Selection::Commit(hash) => repo.snap.commits.iter().position(|c| c.hash == *hash).map(|i| i + wip),
     };
     let next = match current {
         Some(c) if down => (c + 1).min(rows - 1),
@@ -233,7 +233,7 @@ fn keyboard(ui: &egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
     acts.push(if next < wip {
         Action::Select(Selection::Wip)
     } else {
-        Action::Select(Selection::Commit(repo.snap.commits[next - wip].hash.clone()))
+        Action::Select(Selection::Commit(repo.snap.commits[next - wip].hash.to_string()))
     });
 }
 
@@ -417,7 +417,7 @@ pub struct Label {
     tag: bool,
 }
 
-pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<String, Vec<Label>> {
+pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<Oid, Vec<Label>> {
     let mut by_commit: HashMap<&str, Vec<&Ref>> = HashMap::new();
     for r in &snap.refs {
         by_commit.entry(r.target.as_str()).or_default().push(r);
@@ -457,11 +457,13 @@ pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<String, Vec<Lab
             }
         }
         labels.sort_by_key(|l| (!l.current, !l.local, l.tag));
-        if !labels.is_empty() {
-            all.insert(hash.to_string(), labels);
+        if !labels.is_empty()
+            && let Some(hash) = Oid::parse(hash)
+        {
+            all.insert(hash, labels);
         }
     }
-    if let (None, Some(head)) = (&snap.branch, &snap.head) {
+    if let (None, Some(head)) = (&snap.branch, snap.head.as_deref().and_then(Oid::parse)) {
         let head_label = Label {
             text: "HEAD".into(),
             current: true,
@@ -469,7 +471,7 @@ pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<String, Vec<Lab
             remote: false,
             tag: false,
         };
-        all.entry(head.clone()).or_default().insert(0, head_label);
+        all.entry(head).or_default().insert(0, head_label);
     }
     all
 }
@@ -524,7 +526,7 @@ fn commit_row(
     let commit = &repo.snap.commits[index];
     let row = &repo.snap.graph[index];
     let selected =
-        matches!(&repo.selection, Selection::Commit(h) if *h == commit.hash) || repo.marked.contains(&commit.hash);
+        matches!(&repo.selection, Selection::Commit(h) if commit.hash == *h) || repo.marked.contains(&commit.hash);
     let color = lane_color(usize::from(row.color));
     let node = pos2(cols.lane_x(usize::from(row.col)), rect.center().y);
     let painter = ui.painter_at(rect);
@@ -583,7 +585,7 @@ fn commit_row(
         }
     }
 
-    let stash = repo.snap.stashes.iter().find(|s| s.hash == commit.hash);
+    let stash = repo.snap.stashes.iter().find(|s| commit.hash == s.hash);
     if stash.is_some() {
         let bg = ui.visuals().panel_fill;
         let box_rect = Rect::from_center_size(node, vec2(18.0, 18.0));
@@ -657,7 +659,7 @@ fn commit_row(
         painter.text(
             pos2(cols.right - 8.0, node.y),
             Align2::RIGHT_CENTER,
-            short(&commit.hash),
+            format!("{:.7}", commit.hash),
             FontId::monospace(12.0),
             weak,
         );
@@ -668,7 +670,7 @@ fn commit_row(
         if modifiers.command || modifiers.shift {
             acts.push(Action::SetMarks(marks_after_click(repo, index, modifiers.shift)));
         } else {
-            acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
+            acts.push(Action::Select(Selection::Commit(commit.hash.to_string())));
         }
     }
     match stash {
@@ -680,7 +682,7 @@ fn commit_row(
     };
 }
 
-fn marks_after_click(repo: &Repo, index: usize, range: bool) -> std::collections::BTreeSet<String> {
+fn marks_after_click(repo: &Repo, index: usize, range: bool) -> std::collections::BTreeSet<Oid> {
     let commits = &repo.snap.commits;
     let mut marks = repo.marked.clone();
     let current = match &repo.selection {
@@ -690,17 +692,17 @@ fn marks_after_click(repo: &Repo, index: usize, range: bool) -> std::collections
     if marks.is_empty()
         && let Some(i) = current
     {
-        marks.insert(commits[i].hash.clone());
+        marks.insert(commits[i].hash);
     }
-    let hash = &commits[index].hash;
+    let hash = commits[index].hash;
     match current {
         Some(from) if range => {
             let (a, b) = (from.min(index), from.max(index));
-            marks.extend(commits[a..=b].iter().map(|c| c.hash.clone()));
+            marks.extend(commits[a..=b].iter().map(|c| c.hash));
         }
         _ => {
-            if !marks.remove(hash) {
-                marks.insert(hash.clone());
+            if !marks.remove(&hash) {
+                marks.insert(hash);
             }
         }
     }
@@ -723,7 +725,8 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         .on_hover_text("Applied oldest first")
         .clicked()
     {
-        let hashes: Vec<&str> = picked.iter().rev().map(|c| c.hash.as_str()).collect();
+        let hashes: Vec<String> = picked.iter().rev().map(|c| c.hash.to_string()).collect();
+        let hashes: Vec<&str> = hashes.iter().map(String::as_str).collect();
         acts.push(git_action(&[&["cherry-pick"], mainline, &hashes].concat()));
     }
     if ui
@@ -731,7 +734,8 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         .on_hover_text("Reverted newest first")
         .clicked()
     {
-        let hashes: Vec<&str> = picked.iter().map(|c| c.hash.as_str()).collect();
+        let hashes: Vec<String> = picked.iter().map(|c| c.hash.to_string()).collect();
+        let hashes: Vec<&str> = hashes.iter().map(String::as_str).collect();
         acts.push(git_action(&[&["revert", "--no-edit"], mainline, &hashes].concat()));
     }
     ui.separator();
@@ -741,7 +745,7 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
 }
 
 fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<Action>) {
-    let hash = commit.hash.as_str();
+    let hash = &commit.hash.to_string();
     let head = repo.snap.branch.as_deref().unwrap_or("HEAD");
     if ui.button("Checkout this commit").clicked() {
         acts.push(git_action(&["switch", "--detach", hash]));

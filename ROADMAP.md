@@ -11,11 +11,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
    example SignPath) so Windows SmartScreen stops warning. This needs the maintainer to register the
    project with the service; the release workflow already publishes build attestations.
 
-## Speed and memory
-
-- Store commit hashes as raw bytes instead of text, for very large histories (about 700 bytes per
-  loaded commit today).
-
 ## Features and polish
 
 - Drag a branch onto another branch to merge or rebase.

@@ -19,7 +19,7 @@ use notify::Watcher;
 use crate::ai;
 use crate::askpass;
 use crate::avatar::Avatars;
-use crate::git::{self, CommitDetail, Diff, DiffTarget, RefKind, RepoState, Snapshot};
+use crate::git::{self, CommitDetail, Diff, DiffTarget, Oid, RefKind, RepoState, Snapshot};
 use crate::launch;
 use crate::scan;
 use crate::settings::{Ai, GraphColumns, Hidden, Settings, Theme, Trust};
@@ -62,7 +62,7 @@ enum Action {
     SetEditor(String),
     Palette,
     Theme(Theme),
-    SetMarks(BTreeSet<String>),
+    SetMarks(BTreeSet<Oid>),
     OpenSearch,
     Generate,
     SetSplit(bool),
@@ -130,7 +130,7 @@ struct Repo {
     git_dir: PathBuf,
     name: String,
     snap: Snapshot,
-    labels: HashMap<String, Vec<history::Label>>,
+    labels: HashMap<Oid, Vec<history::Label>>,
     generation: u64,
     loading: bool,
     loaded_at: Instant,
@@ -144,7 +144,7 @@ struct Repo {
     picked: BTreeSet<usize>,
     anchor: Option<usize>,
     reload_diff: bool,
-    marked: BTreeSet<String>,
+    marked: BTreeSet<Oid>,
     loading_more: bool,
     editing: Option<(String, String)>,
     generating: bool,
@@ -185,7 +185,7 @@ impl Repo {
         }
         let has = |text: &str| text.to_lowercase().contains(&query);
         for (i, commit) in self.snap.commits.iter().enumerate() {
-            if commit.hash.starts_with(&query)
+            if commit.hash.to_string().starts_with(&query)
                 || has(&commit.subject)
                 || has(&commit.body)
                 || has(&commit.author)
@@ -219,7 +219,7 @@ enum FileView {
 
 struct Search {
     query: String,
-    deep: HashSet<String>,
+    deep: HashSet<Oid>,
     matches: Vec<usize>,
     total: usize,
     current: Option<usize>,
@@ -1188,7 +1188,7 @@ impl GitMe {
                 search.current = Some(next);
                 let index = search.matches[next];
                 repo.scroll_to = Some((index + repo.wip_rows(), true));
-                let hash = repo.snap.commits[index].hash.clone();
+                let hash = repo.snap.commits[index].hash.to_string();
                 repo.marked.clear();
                 self.select(Selection::Commit(hash));
             }

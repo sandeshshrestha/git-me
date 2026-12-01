@@ -13,7 +13,7 @@ pub enum Msg {
     Done(PathBuf, Result<(), String>),
     Cloned(Result<PathBuf, String>),
     Scanned(Vec<PathBuf>),
-    DeepSearch(PathBuf, String, std::collections::HashSet<String>),
+    DeepSearch(PathBuf, String, std::collections::HashSet<crate::git::Oid>),
     More(
         PathBuf,
         u64,

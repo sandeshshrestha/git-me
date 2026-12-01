@@ -199,9 +199,57 @@ pub fn locate(path: &Path) -> Result<(PathBuf, PathBuf), String> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Oid {
+    len: u8,
+    bytes: [u8; 32],
+}
+
+impl Oid {
+    pub fn parse(hex: &str) -> Option<Self> {
+        let hex = hex.as_bytes();
+        if hex.is_empty() || hex.len() > 64 || !hex.len().is_multiple_of(2) {
+            return None;
+        }
+        let mut bytes = [0; 32];
+        for (byte, pair) in bytes.iter_mut().zip(hex.chunks(2)) {
+            let digit = |c: u8| (c as char).to_digit(16);
+            *byte = (digit(pair[0])? * 16 + digit(pair[1])?) as u8;
+        }
+        Some(Self {
+            len: (hex.len() / 2) as u8,
+            bytes,
+        })
+    }
+}
+
+impl std::fmt::Display for Oid {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut hex = [0; 64];
+        for (i, b) in self.bytes[..usize::from(self.len)].iter().enumerate() {
+            hex[2 * i] = HEX[usize::from(b >> 4)];
+            hex[2 * i + 1] = HEX[usize::from(b & 15)];
+        }
+        f.pad(std::str::from_utf8(&hex[..2 * usize::from(self.len)]).unwrap_or_default())
+    }
+}
+
+impl PartialEq<str> for Oid {
+    fn eq(&self, hex: &str) -> bool {
+        Oid::parse(hex) == Some(*self)
+    }
+}
+
+impl PartialEq<String> for Oid {
+    fn eq(&self, hex: &String) -> bool {
+        *self == **hex
+    }
+}
+
 pub struct Commit {
-    pub hash: String,
-    pub parents: Vec<String>,
+    pub hash: Oid,
+    pub parents: Box<[Oid]>,
     pub author: Arc<str>,
     pub email: Arc<str>,
     pub date: String,
@@ -286,7 +334,7 @@ pub struct Snapshot {
 pub struct History {
     revs: Vec<String>,
     stash_revs: Vec<String>,
-    helpers: Vec<String>,
+    helpers: Vec<Oid>,
     pub loaded: usize,
     pub more: bool,
 }
@@ -305,21 +353,25 @@ impl History {
         let mut commits = parse_log(&run(repo, &args)?);
         self.loaded += commits.len();
         self.more = commits.len() >= count;
-        for commit in commits.iter_mut().filter(|c| self.stash_revs.contains(&c.hash)) {
-            self.helpers.extend(commit.parents.drain(1..));
+        for commit in commits
+            .iter_mut()
+            .filter(|c| self.stash_revs.iter().any(|s| c.hash == **s))
+        {
+            self.helpers.extend(commit.parents.iter().skip(1));
+            commit.parents = commit.parents.iter().take(1).copied().collect();
         }
         commits.retain(|c| !self.helpers.contains(&c.hash));
         Ok(commits)
     }
 
-    pub fn search(&self, repo: &Path, query: &str) -> HashSet<String> {
+    pub fn search(&self, repo: &Path, query: &str) -> HashSet<Oid> {
         let mut found = HashSet::new();
         let mut collect = |extra: &[String]| {
             let mut args = vec!["log".to_string(), "--format=%H".into(), "-i".into(), "-F".into()];
             args.extend(extra.iter().cloned());
             args.extend(self.revs.iter().cloned());
             if let Ok(out) = run(repo, &args) {
-                found.extend(out.lines().map(String::from));
+                found.extend(out.lines().filter_map(Oid::parse));
             }
         };
         collect(&[format!("--grep={query}")]);
@@ -333,8 +385,9 @@ impl History {
                 repo,
                 &["rev-parse", "--verify", "--quiet", &format!("{query}^{{commit}}")],
             )
+            && let Some(hash) = Oid::parse(hash.trim())
         {
-            found.insert(hash.trim().to_string());
+            found.insert(hash);
         }
         found.retain(|hash| !self.helpers.contains(hash));
         found
@@ -641,10 +694,10 @@ fn parse_log(out: &str) -> Vec<Commit> {
     out.split('\x1e')
         .filter_map(|record| {
             let mut f = record.trim_start_matches('\n').splitn(7, '\x1f');
-            let hash = f.next().filter(|h| !h.is_empty())?.to_string();
+            let hash = Oid::parse(f.next()?)?;
             Some(Commit {
                 hash,
-                parents: f.next()?.split_whitespace().map(String::from).collect(),
+                parents: f.next()?.split_whitespace().filter_map(Oid::parse).collect(),
                 author: shared(&mut names, f.next()?),
                 email: shared(&mut names, f.next()?),
                 date: f.next()?.to_string(),
@@ -1470,6 +1523,20 @@ mod tests {
                 .unwrap()
                 .contains("dirty.txt")
         );
+    }
+
+    #[test]
+    fn stores_hashes_as_bytes() {
+        let sha1 = "0123456789abcdef0123456789abcdef01234567";
+        let sha256 = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+        for hex in [sha1, sha256] {
+            let oid = Oid::parse(hex).unwrap();
+            assert_eq!(oid.to_string(), hex);
+            assert!(oid == *hex);
+        }
+        assert_eq!(format!("{:.7}", Oid::parse(sha1).unwrap()), "0123456");
+        assert!(Oid::parse("xyz0").is_none());
+        assert!(Oid::parse("").is_none());
     }
 
     #[test]
