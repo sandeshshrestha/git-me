@@ -282,7 +282,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     );
                 });
                 ui.weak(format!(
-                    "{}+O opens the repository with this command; the folder is passed as the last argument.",
+                    "{}+O opens the repository and Open file opens a file with this command; the path is passed as the last argument.",
                     if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
                 ));
                 ui.add_space(14.0);

@@ -80,13 +80,13 @@ pub fn terminal(dir: &Path) -> Result<(), String> {
     Err("No terminal found. Set the TERMINAL environment variable to your terminal's command.".into())
 }
 
-pub fn editor(command: &str, dir: &Path) -> Result<(), String> {
+pub fn editor(command: &str, path: &Path) -> Result<(), String> {
     let mut words = command.split_whitespace();
     let program = words.next().unwrap_or("code");
     let args: Vec<&str> = words.collect();
     let attempt = |program: &str| {
         let mut cmd = Command::new(program);
-        cmd.args(&args).arg(dir);
+        cmd.args(&args).arg(path);
         #[cfg(windows)]
         let cmd = hidden(cmd);
         spawn(cmd)
@@ -101,7 +101,7 @@ pub fn editor(command: &str, dir: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     if program == "code" {
         let mut cmd = Command::new("open");
-        cmd.args(["-a", "Visual Studio Code"]).arg(dir);
+        cmd.args(["-a", "Visual Studio Code"]).arg(path);
         if spawn(cmd).is_ok() {
             return Ok(());
         }

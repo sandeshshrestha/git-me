@@ -1182,7 +1182,7 @@ impl GitMe {
             Action::Refresh => self.refresh(),
             Action::OpenFile(file) => {
                 let Some(repo) = &self.repo else { return };
-                if let Err(e) = launch::open_file(&repo.path.join(file)) {
+                if let Err(e) = launch::editor(&self.settings.editor, &repo.path.join(file)) {
                     self.error = Some(e);
                 }
             }
