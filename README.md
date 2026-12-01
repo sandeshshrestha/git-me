@@ -93,6 +93,8 @@ every month. GitMe is a single native binary written in Rust:
 - Refreshes automatically when the repository changes, and fetches the open repository in the background
   every 5 minutes (change or turn it off in **Settings**; remotes that need a password are skipped)
 - Light and dark themes, or follow the system
+- In English, Danish (dansk) or Swedish (svenska): GitMe follows your system language, and you can
+  pick another in **Settings**
 
 ![Diff view](docs/screenshot-diff.png)
 
