@@ -19,9 +19,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 4. **Search history** (`Ctrl/Cmd + F`) by message, author, hash or file, with matches highlighted in the
    graph.
 5. **File history and blame.** Every commit that touched a file, and who last changed each line.
-6. **Simpler tab strip actions.** Remove the Recent button (recent repositories are already in
-   `Ctrl/Cmd + P`), and replace the Theme button with a Settings button that opens a settings window.
-   It starts with the theme choice and is where future settings go.
 
 ## Security
 

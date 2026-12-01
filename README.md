@@ -55,7 +55,7 @@ every month. GitMe is a single native binary written in Rust:
 - Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or VS Code (`Ctrl+O`)
 - Refreshes automatically when the repository changes
-- Light and dark themes
+- Light and dark themes, or follow the system
 
 ![Diff view](docs/screenshot-diff.png)
 
@@ -148,7 +148,8 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 ## Usage
 
-Open a repository from the start screen or the repository menu in the top left. Then:
+Open a repository from the start screen, with `Ctrl/Cmd + P`, or with **Open**, **Clone** or **New** at the right
+end of the tab strip. **Settings** next to them holds the theme. Then:
 
 - **Click** a commit to see its message and changed files; click a file to see its diff.
 - **Click the WIP row** at the top of the graph to stage changes and commit.

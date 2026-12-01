@@ -62,6 +62,9 @@ enum Action {
 }
 
 enum Dialog {
+    Settings {
+        theme: Theme,
+    },
     Confirm {
         text: String,
         args: Vec<String>,
@@ -992,28 +995,17 @@ impl GitMe {
 
     fn repo_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
         let small = |text: &str| egui::Button::new(RichText::new(text).size(12.5));
-        ui.menu_button(RichText::new("Theme").size(12.5), |ui| {
-            for (theme, label) in [
-                (Theme::System, "System"),
-                (Theme::Light, "Light"),
-                (Theme::Dark, "Dark"),
-            ] {
-                if ui.radio(self.settings.theme == theme, label).clicked() {
-                    acts.push(Action::Theme(theme));
-                }
-            }
-        });
-        if !self.settings.recent.is_empty() {
-            ui.menu_button(RichText::new("Recent").size(12.5), |ui| {
-                for path in self.settings.recent.iter().take(15) {
-                    let name = path
-                        .file_name()
-                        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
-                    if ui.button(name).on_hover_text(tilde(path)).clicked() {
-                        acts.push(Action::OpenRepo(path.clone()));
-                    }
-                }
-            });
+        if hint(
+            ui.add(small("Settings")),
+            "Settings",
+            "Theme and other preferences.",
+            None,
+        )
+        .clicked()
+        {
+            acts.push(Action::Dialog(Dialog::Settings {
+                theme: self.settings.theme,
+            }));
         }
         ui.separator();
         if hint(

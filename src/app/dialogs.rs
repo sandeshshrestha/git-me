@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, Key, RichText};
 
 use super::{Action, Dialog, short};
+use crate::settings::Theme;
 
 fn buttons(ui: &mut egui::Ui, ok: &str, enabled: bool) -> Option<bool> {
     let mut result = None;
@@ -135,6 +136,27 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                         Action::Git(args)
                     })
                 });
+            }
+            Dialog::Settings { theme } => {
+                ui.label(RichText::new("Settings").strong().size(15.0));
+                ui.add_space(8.0);
+                ui.label(RichText::new("Theme").strong());
+                ui.horizontal(|ui| {
+                    for (choice, label) in [
+                        (Theme::System, "System"),
+                        (Theme::Light, "Light"),
+                        (Theme::Dark, "Dark"),
+                    ] {
+                        if ui.radio(*theme == choice, label).clicked() && *theme != choice {
+                            *theme = choice;
+                            acts.push(Action::Theme(choice));
+                        }
+                    }
+                });
+                ui.add_space(12.0);
+                if ui.button("Close").clicked() {
+                    done = Some(None);
+                }
             }
             Dialog::Clone { url, parent } => {
                 ui.label(RichText::new("Clone repository").strong().size(15.0));
