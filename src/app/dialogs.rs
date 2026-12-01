@@ -251,6 +251,29 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     }
                 });
                 ui.add_space(14.0);
+                ui.label(RichText::new("Size").strong());
+                ui.horizontal(|ui| {
+                    let zoom = ui.ctx().zoom_factor();
+                    egui::ComboBox::from_id_salt("zoom")
+                        .selected_text(format!("{:.0}%", zoom * 100.0))
+                        .width(90.0)
+                        .show_ui(ui, |ui| {
+                            for percent in [80, 90, 100, 110, 125, 150, 175, 200] {
+                                let choice = percent as f32 / 100.0;
+                                if ui
+                                    .selectable_label((zoom - choice).abs() < 0.01, format!("{percent}%"))
+                                    .clicked()
+                                {
+                                    acts.push(Action::Zoom(choice));
+                                }
+                            }
+                        });
+                    ui.weak(format!(
+                        "Also {0}+Plus, {0}+Minus and {0}+0 anywhere in the app.",
+                        if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
+                    ));
+                });
+                ui.add_space(14.0);
                 ui.label(RichText::new("Graph columns").strong());
                 ui.horizontal(|ui| {
                     let before = *columns;

@@ -67,6 +67,7 @@ enum Action {
     Generate,
     SetSplit(bool),
     SetColumns(GraphColumns),
+    Zoom(f32),
     Undo,
     SetGravatar(bool),
     Reword(String, String),
@@ -364,6 +365,7 @@ impl GitMe {
     pub fn new(cc: &eframe::CreationContext) -> Self {
         let settings = Settings::load();
         apply_theme(&cc.egui_ctx, settings.theme);
+        cc.egui_ctx.set_zoom_factor(settings.zoom);
         let worker = Worker::new(cc.egui_ctx.clone());
         let avatars = Avatars::new(worker.sender(), cc.egui_ctx.clone(), settings.author_pictures);
         let mut app = Self {
@@ -1095,6 +1097,7 @@ impl GitMe {
                 self.avatars.enabled = on;
                 self.settings.save();
             }
+            Action::Zoom(zoom) => ctx.set_zoom_factor(zoom),
             Action::SetColumns(columns) => {
                 self.settings.columns = columns;
                 self.settings.save();
@@ -1885,6 +1888,10 @@ impl GitMe {
 impl eframe::App for GitMe {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if ctx.zoom_factor() != self.settings.zoom {
+            self.settings.zoom = ctx.zoom_factor();
+            self.settings.save();
+        }
         self.receive(&ctx);
         self.auto_refresh(&ctx);
         self.search_history();

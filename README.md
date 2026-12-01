@@ -203,6 +203,7 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 | `Ctrl/Cmd + P` | Find and switch repositories: recent ones, plus Git repos up to 4 folders deep in your home folder. The last entry, **Browse for a folder…**, opens any other repository |
 | `Ctrl/Cmd + F` | Search history; `Enter` / `Shift + Enter` for next / previous match |
 | `Ctrl/Cmd + Tab` / `Ctrl/Cmd + Shift + Tab` | Next / previous tab |
+| `Ctrl/Cmd + Plus` / `Ctrl/Cmd + Minus` / `Ctrl/Cmd + 0` | Make everything larger / smaller / back to normal; GitMe remembers the size (also in **Settings**) |
 | `Ctrl/Cmd + W` | Close the tab |
 | `Ctrl/Cmd + Z` | Undo the last change on the branch (when not typing in a text field) |
 | `Ctrl/Cmd + T` | Open the repository in a terminal |

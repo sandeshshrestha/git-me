@@ -99,6 +99,7 @@ pub struct Settings {
     pub trust: HashMap<PathBuf, Trust>,
     pub split_diff: bool,
     pub columns: GraphColumns,
+    pub zoom: f32,
 }
 
 impl Default for Settings {
@@ -115,6 +116,7 @@ impl Default for Settings {
             trust: HashMap::new(),
             split_diff: false,
             columns: GraphColumns::default(),
+            zoom: 1.0,
         }
     }
 }
