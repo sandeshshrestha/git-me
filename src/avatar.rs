@@ -71,9 +71,7 @@ fn fresh(path: &std::path::Path) -> bool {
 }
 
 fn decode(bytes: &[u8]) -> Option<ColorImage> {
-    let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
-        .ok()?
-        .to_rgba8();
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
     let size = [image.width() as usize, image.height() as usize];
     Some(ColorImage::from_rgba_unmultiplied(size, image.as_raw()))
 }
@@ -81,7 +79,7 @@ fn decode(bytes: &[u8]) -> Option<ColorImage> {
 fn fetch(email: &str) -> Option<ColorImage> {
     let hash = sha256_hex(email.as_bytes());
     let dir = cache_dir()?;
-    let picture = dir.join(format!("{hash}.png"));
+    let picture = dir.join(format!("{hash}.img"));
     let missing = dir.join(format!("{hash}.none"));
     if fresh(&missing) {
         return None;
@@ -90,7 +88,7 @@ fn fetch(email: &str) -> Option<ColorImage> {
         return std::fs::read(&picture).ok().and_then(|bytes| decode(&bytes));
     }
     std::fs::create_dir_all(&dir).ok()?;
-    let url = format!("https://gravatar.com/avatar/{hash}.png?s={SIZE}&d=404");
+    let url = format!("https://gravatar.com/avatar/{hash}?s={SIZE}&d=404");
     let mut cmd = Command::new("curl");
     cmd.args([
         "-q",
@@ -189,7 +187,25 @@ fn sha256_hex(data: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::sha256_hex;
+    use super::{decode, sha256_hex};
+
+    #[test]
+    fn decodes_png_jpeg_and_gif_pictures() {
+        let mut picture = image::RgbImage::new(4, 4);
+        picture.put_pixel(0, 0, image::Rgb([200, 30, 30]));
+        for format in [
+            image::ImageFormat::Png,
+            image::ImageFormat::Jpeg,
+            image::ImageFormat::Gif,
+        ] {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgb8(picture.clone())
+                .write_to(&mut bytes, format)
+                .unwrap();
+            let decoded = decode(bytes.get_ref()).unwrap_or_else(|| panic!("{format:?} was not decoded"));
+            assert_eq!(decoded.size, [4, 4]);
+        }
+    }
 
     #[test]
     fn sha256_matches_known_vectors() {
