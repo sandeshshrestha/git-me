@@ -426,6 +426,12 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
             checkout: true,
         }));
     }
+    if ui.button("Rename…").clicked() {
+        acts.push(Action::Dialog(Dialog::Rename {
+            from: name.to_string(),
+            name: name.to_string(),
+        }));
+    }
     if ui.button("Copy name").clicked() {
         ui.ctx().copy_text(name.to_string());
     }

@@ -138,6 +138,15 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 done = buttons(ui, "Create tag", valid)
                     .map(|ok| ok.then(|| Action::Git(vec!["tag".into(), name, at.clone()])));
             }
+            Dialog::Rename { from, name } => {
+                ui.label(RichText::new(format!("Rename {from}")).strong().size(15.0));
+                ui.add_space(6.0);
+                name_input(ui, name, "new-name");
+                let name = name.trim().to_string();
+                let valid = name_check(ui, &name) && name != *from;
+                done = buttons(ui, "Rename", valid)
+                    .map(|ok| ok.then(|| Action::Git(vec!["branch".into(), "-m".into(), from.clone(), name])));
+            }
             Dialog::Stash { message } => {
                 ui.label(RichText::new("Stash changes").strong().size(15.0));
                 ui.weak("Saves all changes, including untracked files, and cleans the working tree.");

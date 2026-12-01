@@ -68,6 +68,10 @@ enum Dialog {
         at: String,
         name: String,
     },
+    Rename {
+        from: String,
+        name: String,
+    },
     Stash {
         message: String,
     },
