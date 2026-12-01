@@ -39,7 +39,9 @@ every month. GitMe is a single native binary written in Rust:
   per repository
 - Stage, unstage and discard whole files, single hunks or individual lines, then commit or amend
 - Colored diffs with line numbers for commits, staged and unstaged changes
-- Fetch, pull and push (sets the upstream for new branches automatically)
+- Fetch, pull and push (sets the upstream for new branches automatically). When git needs a username,
+  password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still
+  works as usual
 - Checkout, create, delete, merge and rebase branches from a right-click menu
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
 - Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
@@ -184,6 +186,8 @@ Settings and the list of recent repositories are stored in your user config fold
   before file paths, and branch and tag names are checked so they can't be read as options.
 - Diffs are produced with `--no-ext-diff --no-textconv`, so a repository can't make GitMe run an
   external diff or filter program just by being viewed.
+- When git asks for a password or passphrase, GitMe passes your answer straight to git over a local
+  connection protected by a random per-session secret, and never stores it.
 - GitMe makes no network requests of its own. The only connections are the fetches, pulls, pushes and
   clones you start, made by your own git.
 - Like the git command line, git itself still honours a repository's hooks and `.git/config`. Only open

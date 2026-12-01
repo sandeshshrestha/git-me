@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText};
 use notify::Watcher;
 
+use crate::askpass;
 use crate::git::{self, CommitDetail, Diff, DiffTarget, RefKind, RepoState, Snapshot};
 use crate::launch;
 use crate::scan;
@@ -154,6 +155,8 @@ pub struct GitMe {
     git_version: Option<String>,
     focused: bool,
     restoring: bool,
+    prompts: VecDeque<askpass::Request>,
+    secret: String,
 }
 
 fn git_action(args: &[&str]) -> Action {
@@ -252,7 +255,10 @@ impl GitMe {
             busy_polled: Instant::now(),
             focused: true,
             restoring: true,
+            prompts: VecDeque::new(),
+            secret: String::new(),
         };
+        askpass::start(app.worker.sender(), cc.egui_ctx.clone());
         let last = app.settings.last.clone();
         let mut tabs = app.settings.tabs.clone();
         if tabs.is_empty() {
@@ -529,7 +535,8 @@ impl GitMe {
                         if let Err(e) = result
                             && !paused
                         {
-                            self.error = Some(e);
+                            let cancelled = e.contains("unable to read askpass response");
+                            self.error = Some(if cancelled { "Sign-in cancelled.".into() } else { e });
                         }
                         Self::load(&self.worker, repo);
                     }
@@ -548,6 +555,7 @@ impl GitMe {
                     self.scanning = false;
                     self.found = Some(found);
                 }
+                Msg::Askpass(request) => self.prompts.push_back(request),
             }
         }
         if let Some(target) = reload {
@@ -595,7 +603,7 @@ impl GitMe {
                 acts.push(Action::Refresh);
             }
         });
-        let modal_open = self.dialog.is_some() || self.palette.is_some();
+        let modal_open = self.dialog.is_some() || self.palette.is_some() || !self.prompts.is_empty();
         if !modal_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             acts.push(Action::CloseDiff);
         }
@@ -1321,6 +1329,7 @@ impl eframe::App for GitMe {
         }
 
         dialogs::show(&ctx, &mut self.dialog, &mut acts);
+        dialogs::credentials(&ctx, &mut self.prompts, &mut self.secret);
         palette::show(
             &ctx,
             &mut self.palette,

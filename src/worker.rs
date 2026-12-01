@@ -12,6 +12,7 @@ pub enum Msg {
     Done(PathBuf, Result<(), String>),
     Cloned(Result<PathBuf, String>),
     Scanned(Vec<PathBuf>),
+    Askpass(crate::askpass::Request),
 }
 
 pub struct Worker {
@@ -33,6 +34,10 @@ impl Worker {
             let _ = tx.send(job());
             ctx.request_repaint();
         });
+    }
+
+    pub fn sender(&self) -> Sender<Msg> {
+        self.tx.clone()
     }
 
     pub fn try_recv(&self) -> Option<Msg> {

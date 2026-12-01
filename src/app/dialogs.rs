@@ -1,8 +1,10 @@
+use std::collections::VecDeque;
 use std::path::PathBuf;
 
 use eframe::egui::{self, Key, RichText};
 
 use super::{Action, Dialog, short};
+use crate::askpass::Request;
 use crate::settings::Theme;
 
 fn buttons(ui: &mut egui::Ui, ok: &str, enabled: bool) -> Option<bool> {
@@ -13,7 +15,8 @@ fn buttons(ui: &mut egui::Ui, ok: &str, enabled: bool) -> Option<bool> {
         if ui.add_enabled(enabled, egui::Button::new(ok)).clicked() || (enabled && enter) {
             result = Some(true);
         }
-        if ui.button("Cancel").clicked() {
+        let escape = ui.input(|i| i.key_pressed(Key::Escape));
+        if ui.button("Cancel").clicked() || escape {
             result = Some(false);
         }
     });
@@ -190,6 +193,37 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
     if let Some(action) = done {
         acts.extend(action);
         *dialog = None;
+    }
+}
+
+pub fn credentials(ctx: &egui::Context, prompts: &mut VecDeque<Request>, secret: &mut String) {
+    let Some(request) = prompts.front() else { return };
+    let visible = request.prompt.trim_start().starts_with("Username");
+    let mut answer = None;
+    let resp = egui::Modal::new(egui::Id::unique("credentials")).show(ctx, |ui| {
+        ui.set_width(440.0);
+        ui.label(RichText::new("Git needs your credentials").strong().size(15.0));
+        ui.add_space(6.0);
+        ui.label(request.prompt.trim_end_matches([':', ' ']));
+        ui.add_space(6.0);
+        let input = ui.add(
+            egui::TextEdit::singleline(secret)
+                .password(!visible)
+                .desired_width(f32::INFINITY),
+        );
+        if !input.has_focus() && !input.lost_focus() {
+            input.request_focus();
+        }
+        ui.weak("Sent only to git for this request and never saved by GitMe.");
+        answer = buttons(ui, "OK", true);
+    });
+    if resp.should_close() && answer.is_none() {
+        answer = Some(false);
+    }
+    if let Some(ok) = answer {
+        let request = prompts.pop_front().expect("a prompt is shown");
+        let _ = request.reply.send(ok.then(|| std::mem::take(secret)));
+        secret.clear();
     }
 }
 

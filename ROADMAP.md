@@ -7,16 +7,13 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 
 ## Next
 
-1. **Password and passphrase prompt.** Pushing to an HTTPS remote without a credential helper, or using
-   an SSH key with a passphrase, currently fails because GitMe stops git from asking in a terminal. Add
-   a small dialog that git calls through `GIT_ASKPASS` / `SSH_ASKPASS`, keeping nothing on disk.
-2. **Signed, verifiable releases.** Publish build provenance attestations so anyone can verify a
+1. **Signed, verifiable releases.** Publish build provenance attestations so anyone can verify a
    download came from this repository's workflow, sign Windows builds through a free open-source
    signing service to avoid SmartScreen warnings, and pin workflow actions and the AppImage tool to
    exact versions and checksums.
-3. **Search history** (`Ctrl/Cmd + F`) by message, author, hash or file, with matches highlighted in the
+2. **Search history** (`Ctrl/Cmd + F`) by message, author, hash or file, with matches highlighted in the
    graph.
-4. **File history and blame.** Every commit that touched a file, and who last changed each line.
+3. **File history and blame.** Every commit that touched a file, and who last changed each line.
 
 ## Security
 

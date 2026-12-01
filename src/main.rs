@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod askpass;
 mod git;
 mod graph;
 mod launch;
@@ -11,6 +12,9 @@ mod worker;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    if let Some(code) = askpass::helper() {
+        std::process::exit(code);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("GitMe")
