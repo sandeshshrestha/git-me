@@ -32,7 +32,7 @@ fn name_input(ui: &mut egui::Ui, value: &mut String, hint: &str) {
             .hint_text(hint)
             .desired_width(f32::INFINITY),
     );
-    if !resp.has_focus() && !resp.lost_focus() {
+    if ui.memory(|m| m.focused().is_none()) && !resp.lost_focus() {
         resp.request_focus();
     }
 }
@@ -146,6 +146,43 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 let valid = name_check(ui, &name) && name != *from;
                 done = buttons(ui, "Rename", valid)
                     .map(|ok| ok.then(|| Action::Git(vec!["branch".into(), "-m".into(), from.clone(), name])));
+            }
+            Dialog::Remote { old, name, url } => {
+                let title = match old {
+                    Some((old_name, _)) => format!("Edit remote {old_name}"),
+                    None => "Add remote".into(),
+                };
+                ui.label(RichText::new(title).strong().size(15.0));
+                ui.add_space(6.0);
+                ui.label("Name");
+                name_input(ui, name, "origin");
+                ui.add_space(4.0);
+                ui.label("URL");
+                ui.add(
+                    egui::TextEdit::singleline(url)
+                        .hint_text("https://github.com/user/project.git")
+                        .desired_width(f32::INFINITY),
+                );
+                let (name, url) = (name.trim().to_string(), url.trim().to_string());
+                let valid = name_check(ui, &name) && !url.is_empty();
+                done = buttons(ui, if old.is_some() { "Save" } else { "Add remote" }, valid).map(|ok| {
+                    ok.then(|| match old {
+                        None => Some(Action::Git(vec!["remote".into(), "add".into(), name, url])),
+                        Some((old_name, old_url)) => {
+                            if name != *old_name {
+                                acts.push(Action::Git(vec![
+                                    "remote".into(),
+                                    "rename".into(),
+                                    old_name.clone(),
+                                    name.clone(),
+                                ]));
+                            }
+                            (url != *old_url)
+                                .then(|| Action::Git(vec!["remote".into(), "set-url".into(), name, url]))
+                        }
+                    })
+                    .flatten()
+                });
             }
             Dialog::Stash { message } => {
                 ui.label(RichText::new("Stash changes").strong().size(15.0));

@@ -4,7 +4,7 @@ use eframe::egui::{
 };
 
 use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons};
-use crate::git::{Ref, RefKind, Snapshot, Stash};
+use crate::git::{self, Ref, RefKind, Snapshot, Stash};
 
 pub fn ahead_behind(track: &str) -> (usize, usize) {
     let (mut ahead, mut behind) = (0, 0);
@@ -173,6 +173,20 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
             .show(ui, |ui| {
                 for remote in &snap.remotes {
                     remote_group(ui, repo, remote, selected, acts);
+                }
+            })
+            .header_response
+            .context_menu(|ui| {
+                if ui.button("Add remote…").clicked() {
+                    acts.push(Action::Dialog(Dialog::Remote {
+                        old: None,
+                        name: if snap.remotes.is_empty() {
+                            "origin".into()
+                        } else {
+                            String::new()
+                        },
+                        url: String::new(),
+                    }));
                 }
             });
 
@@ -343,7 +357,26 @@ fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&
             } else {
                 ui.visuals().text_color()
             };
-            ui.label(RichText::new(remote).color(color));
+            ui.label(RichText::new(remote).color(color)).context_menu(|ui| {
+                if ui.button(format!("Fetch {remote}")).clicked() {
+                    acts.push(git_action(&["fetch", "--prune", remote]));
+                }
+                if ui.button("Edit…").clicked() {
+                    let url = git::run(&repo.path, &["remote", "get-url", remote]).unwrap_or_default();
+                    acts.push(Action::Dialog(Dialog::Remote {
+                        old: Some((remote.to_string(), url.trim().to_string())),
+                        name: remote.to_string(),
+                        url: url.trim().to_string(),
+                    }));
+                }
+                ui.separator();
+                if ui.button("Remove…").clicked() {
+                    acts.push(confirm(
+                        format!("Remove the remote {remote}? Its remote branches disappear from GitMe; nothing on the server changes."),
+                        &["remote", "remove", remote],
+                    ));
+                }
+            });
             if header_eye(ui, group_hidden, &format!("branches of {remote}")) {
                 acts.push(Action::ToggleRemote(pattern.clone()));
             }

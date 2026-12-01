@@ -40,6 +40,7 @@ every month. GitMe is a single native binary written in Rust:
 - Author, date and SHA columns in the graph, hidden by default: right-click the graph's header (or open
   **Settings**) to show them. Dates use your system's regional format
 - Sidebar with local branches, remote branches, tags and stashes
+- Add, rename and remove remotes and change their URLs: right-click **Remote** or a remote's name
 - File history (following renames) and blame for any file: right-click it, or use **History** and
   **Blame** in the diff
 - Stashes appear in the graph next to the commit they were made on

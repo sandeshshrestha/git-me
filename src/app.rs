@@ -72,6 +72,11 @@ enum Dialog {
         from: String,
         name: String,
     },
+    Remote {
+        old: Option<(String, String)>,
+        name: String,
+        url: String,
+    },
     Stash {
         message: String,
     },
@@ -662,8 +667,12 @@ impl eframe::App for GitMe {
             &mut acts,
         );
 
+        let had_dialog = self.dialog.is_some();
         for action in acts {
             self.apply(&ctx, action);
+        }
+        if !had_dialog && self.dialog.is_some() {
+            ctx.memory_mut(|m| m.stop_text_input());
         }
     }
 }

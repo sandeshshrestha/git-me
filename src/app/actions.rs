@@ -91,7 +91,7 @@ fn push_args(snap: &git::Snapshot, branch: &str) -> Result<Vec<String>, String> 
         .iter()
         .find(|r| *r == "origin")
         .or(snap.remotes.first())
-        .ok_or("This repository has no remote to push to.")?;
+        .ok_or("This repository has no remote to push to. Right-click Remote in the sidebar to add one.")?;
     Ok(vec!["push".into(), "-u".into(), remote.clone(), branch.into()])
 }
 
