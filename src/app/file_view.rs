@@ -1,7 +1,6 @@
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, vec2};
 
 use super::{Action, FileView, Repo, Selection, short};
-use crate::git::DiffTarget;
 
 const ROW: f32 = 26.0;
 const LINE: f32 = 18.0;
@@ -130,15 +129,7 @@ fn history(ui: &mut egui::Ui, repo: &Repo, commits: &[crate::git::FileCommit], a
                 if resp.clicked() {
                     acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
                 }
-                if resp.double_clicked() {
-                    acts.push(Action::Diff(DiffTarget::Commit {
-                        hash: commit.hash.clone(),
-                        file: commit.file.clone(),
-                    }));
-                }
-                resp.on_hover_text(
-                    "Click to see the commit in the sidebar. Double-click to see this file's changes; close the diff to come back here.",
-                );
+                resp.on_hover_text("Click to see the commit in the sidebar");
             }
         });
 }

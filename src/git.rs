@@ -416,51 +416,20 @@ pub struct FileCommit {
     pub author: String,
     pub date: String,
     pub subject: String,
-    pub file: FileChange,
 }
 
 pub fn file_history(repo: &Path, path: &str) -> Result<Vec<FileCommit>, String> {
-    let format = "--format=%x1e%H%x1f%an%x1f%ad%x1f%s";
-    let out = run(
-        repo,
-        &[
-            "log",
-            "--follow",
-            "-n1000",
-            DATE_FORMAT,
-            format,
-            "--name-status",
-            "--",
-            path,
-        ],
-    )?;
+    let format = "--format=%H%x1f%an%x1f%ad%x1f%s";
+    let out = run(repo, &["log", "--follow", "-n1000", DATE_FORMAT, format, "--", path])?;
     Ok(out
-        .split('\x1e')
-        .filter_map(|record| {
-            let mut lines = record.lines();
-            let mut f = lines.next()?.splitn(4, '\x1f');
-            let (hash, author, date, subject) = (f.next()?, f.next()?, f.next()?, f.next()?);
-            let change: Vec<&str> = lines.find(|l| !l.is_empty())?.split('\t').collect();
-            let code = change.first()?.chars().next()?;
-            let file = match change[..] {
-                [_, old, new] => FileChange {
-                    code,
-                    path: new.into(),
-                    old_path: Some(old.into()),
-                },
-                [_, path] => FileChange {
-                    code,
-                    path: path.into(),
-                    old_path: None,
-                },
-                _ => return None,
-            };
+        .lines()
+        .filter_map(|line| {
+            let mut f = line.splitn(4, '\x1f');
             Some(FileCommit {
-                hash: hash.into(),
-                author: author.into(),
-                date: date.into(),
-                subject: subject.into(),
-                file,
+                hash: f.next()?.into(),
+                author: f.next()?.into(),
+                date: f.next()?.into(),
+                subject: f.next()?.into(),
             })
         })
         .collect())
@@ -985,8 +954,6 @@ mod tests {
         let history = file_history(&dir, "g.txt").unwrap();
         let subjects: Vec<&str> = history.iter().map(|c| c.subject.as_str()).collect();
         assert_eq!(subjects, ["rename", "second", "init"]);
-        assert_eq!(history[0].file.old_path.as_deref(), Some("f.txt"));
-        assert_eq!(history[2].file.path, "f.txt");
 
         let lines = blame(&dir, None, "g.txt").unwrap();
         assert_eq!(lines.len(), 2);
