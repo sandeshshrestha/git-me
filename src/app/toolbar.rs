@@ -108,11 +108,21 @@ impl GitMe {
                         let stash = hint(
                             ui.button("Stash"),
                             "Stash",
-                            "Save all uncommitted changes, including new files, and clean the working tree.\nBring them back later with Pop.",
+                            "Save uncommitted changes, including new files, and clean the working tree. You can pick which files.\nBring them back later with Pop.",
                             Some("git stash push --include-untracked"),
                         );
                         if stash.clicked() {
-                            acts.push(Action::Dialog(Dialog::Stash { message: String::new() }));
+                            let mut files: Vec<(String, bool)> = Vec::new();
+                            for file in snap.status.staged.iter().chain(&snap.status.unstaged) {
+                                if !files.iter().any(|(path, _)| *path == file.path) {
+                                    files.push((file.path.clone(), true));
+                                }
+                            }
+                            acts.push(Action::Dialog(Dialog::Stash {
+                                message: String::new(),
+                                keep_staged: false,
+                                files,
+                            }));
                         }
                         let pop = hint(
                             ui.add_enabled(!snap.stashes.is_empty(), egui::Button::new("Pop")),

@@ -210,17 +210,44 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     .flatten()
                 });
             }
-            Dialog::Stash { message } => {
+            Dialog::Stash {
+                message,
+                keep_staged,
+                files,
+            } => {
                 ui.label(RichText::new("Stash changes").strong().size(15.0));
-                ui.weak("Saves all changes, including untracked files, and cleans the working tree.");
+                ui.weak("Saves the chosen changes, including new files, and removes them from the working tree.");
                 ui.add_space(6.0);
                 name_input(ui, message, "Message (optional)");
-                done = buttons(ui, "Stash", true).map(|ok| {
+                ui.add_space(4.0);
+                ui.checkbox(keep_staged, "Keep staged changes in the working tree too");
+                ui.add_space(4.0);
+                let all = files.iter().all(|(_, on)| *on);
+                let mut toggle = all;
+                if ui.checkbox(&mut toggle, "All files").changed() {
+                    for (_, on) in files.iter_mut() {
+                        *on = toggle;
+                    }
+                }
+                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                    for (path, on) in files.iter_mut() {
+                        ui.checkbox(on, path.as_str());
+                    }
+                });
+                let chosen: Vec<String> = files.iter().filter(|(_, on)| *on).map(|(p, _)| p.clone()).collect();
+                done = buttons(ui, "Stash", !chosen.is_empty()).map(|ok| {
                     ok.then(|| {
                         let mut args = vec!["stash".into(), "push".into(), "--include-untracked".into()];
+                        if *keep_staged {
+                            args.push("--keep-index".into());
+                        }
                         if !message.trim().is_empty() {
                             args.push("-m".into());
                             args.push(message.trim().to_string());
+                        }
+                        if !all {
+                            args.push("--".into());
+                            args.extend(chosen.into_iter().map(|p| format!(":(literal){p}")));
                         }
                         Action::Git(args)
                     })

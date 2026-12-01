@@ -84,6 +84,8 @@ enum Dialog {
     },
     Stash {
         message: String,
+        keep_staged: bool,
+        files: Vec<(String, bool)>,
     },
     Rebase(git::RebasePlan),
     Clone {
