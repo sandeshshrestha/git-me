@@ -45,6 +45,14 @@ impl Hidden {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GraphColumns {
+    pub author: bool,
+    pub date: bool,
+    pub sha: bool,
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ai {
@@ -90,6 +98,7 @@ pub struct Settings {
     pub editor: String,
     pub trust: HashMap<PathBuf, Trust>,
     pub split_diff: bool,
+    pub columns: GraphColumns,
 }
 
 impl Default for Settings {
@@ -105,6 +114,7 @@ impl Default for Settings {
             editor: "code".into(),
             trust: HashMap::new(),
             split_diff: false,
+            columns: GraphColumns::default(),
         }
     }
 }

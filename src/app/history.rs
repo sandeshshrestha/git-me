@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use crate::git::{Commit, Ref, RefKind, Snapshot};
 use crate::graph::Row;
-use crate::settings::Hidden;
+use crate::settings::{GraphColumns, Hidden};
 
 const ROW: f32 = 32.0;
 const LANE: f32 = 22.0;
@@ -35,22 +35,34 @@ struct Columns {
     graph_left: f32,
     message_left: f32,
     meta_left: f32,
+    author: Option<f32>,
+    date: Option<f32>,
+    sha: Option<f32>,
     right: f32,
 }
 
 impl Columns {
-    fn new(rect: Rect, lanes: usize) -> Self {
+    fn new(rect: Rect, lanes: usize, shown: GraphColumns) -> Self {
         let graph_left = rect.left() + REFS_W;
         let message_left = graph_left + lanes.clamp(1, MAX_LANES) as f32 * LANE + 16.0;
-        let meta_w = if rect.right() - message_left > 560.0 {
-            330.0
-        } else {
-            0.0
+        let mut x = rect.right();
+        let mut column = |on: bool, width: f32| {
+            on.then(|| {
+                x -= width;
+                x
+            })
         };
+        let sha = column(shown.sha, 72.0);
+        let date = column(shown.date, 128.0);
+        let author = column(shown.author, 150.0);
+        let room = x - message_left > 230.0;
         Self {
             graph_left,
             message_left,
-            meta_left: rect.right() - meta_w,
+            meta_left: if room { x } else { rect.right() },
+            author: author.filter(|_| room),
+            date: date.filter(|_| room),
+            sha: sha.filter(|_| room),
             right: rect.right(),
         }
     }
@@ -60,7 +72,7 @@ impl Columns {
     }
 }
 
-pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Vec<Action>) {
+pub fn show(ui: &mut egui::Ui, repo: &mut Repo, shown: GraphColumns, avatars: &Avatars, acts: &mut Vec<Action>) {
     let wip = repo.wip_rows();
     let commits = repo.snap.commits.len();
     let total = wip + commits + usize::from(repo.snap.history.more);
@@ -68,8 +80,20 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Ve
     keyboard(ui, repo, acts);
     search_bar(ui, repo, acts);
 
-    let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::hover());
-    paint_header(ui, header, &Columns::new(header, repo.snap.layout.width));
+    let (header, resp) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::click());
+    paint_header(ui, header, &Columns::new(header, repo.snap.layout.width, shown));
+    let resp = resp.on_hover_text("Right-click to choose columns");
+    egui::Popup::context_menu(&resp)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            let mut columns = shown;
+            ui.checkbox(&mut columns.author, "Author");
+            ui.checkbox(&mut columns.date, "Date");
+            ui.checkbox(&mut columns.sha, "SHA");
+            if columns != shown {
+                acts.push(Action::SetColumns(columns));
+            }
+        });
 
     let mut area = egui::ScrollArea::vertical().auto_shrink(false).id_salt("history");
     if repo.scroll_to.is_some_and(|(i, _)| i >= repo.shown_rows) {
@@ -96,7 +120,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Ve
     let output = area.show_rows(ui, ROW, total, |ui, range| {
         for i in range {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-            let cols = Columns::new(rect, view.snap.layout.width);
+            let cols = Columns::new(rect, view.snap.layout.width, shown);
             if i < wip {
                 wip_row(ui, rect, &resp, &cols, view, head_row);
                 if resp.clicked() {
@@ -225,9 +249,13 @@ fn paint_header(ui: &egui::Ui, rect: Rect, cols: &Columns) {
     label(rect.left() + 10.0, Align2::LEFT_CENTER, "BRANCH / TAG");
     label(cols.graph_left + 6.0, Align2::LEFT_CENTER, "GRAPH");
     label(cols.message_left + 10.0, Align2::LEFT_CENTER, "COMMIT MESSAGE");
-    if cols.meta_left < cols.right {
-        label(cols.meta_left, Align2::LEFT_CENTER, "AUTHOR");
-        label(cols.right - 194.0, Align2::LEFT_CENTER, "DATE");
+    if let Some(x) = cols.author {
+        label(x, Align2::LEFT_CENTER, "AUTHOR");
+    }
+    if let Some(x) = cols.date {
+        label(x, Align2::LEFT_CENTER, "DATE");
+    }
+    if cols.sha.is_some() {
         label(cols.right - 8.0, Align2::RIGHT_CENTER, "SHA");
     }
     painter.line_segment(
@@ -603,10 +631,10 @@ fn commit_row(
         );
     }
 
-    if cols.meta_left < cols.right {
+    if let Some(x) = cols.author {
         let author = Rect::from_min_max(
-            pos2(cols.meta_left, rect.top()),
-            pos2(cols.right - 200.0, rect.bottom()),
+            pos2(x, rect.top()),
+            pos2(cols.date.or(cols.sha).unwrap_or(cols.right) - 8.0, rect.bottom()),
         );
         painter.with_clip_rect(author).text(
             pos2(author.left(), node.y),
@@ -615,13 +643,17 @@ fn commit_row(
             font.clone(),
             weak,
         );
+    }
+    if let Some(x) = cols.date {
         painter.text(
-            pos2(cols.right - 194.0, node.y),
+            pos2(x, node.y),
             Align2::LEFT_CENTER,
             &commit.date,
             FontId::proportional(12.5),
             weak,
         );
+    }
+    if cols.sha.is_some() {
         painter.text(
             pos2(cols.right - 8.0, node.y),
             Align2::RIGHT_CENTER,

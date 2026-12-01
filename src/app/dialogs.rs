@@ -227,6 +227,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 models,
                 gravatar,
                 editor,
+                columns,
             } => {
                 ui.set_width(560.0);
                 ui.horizontal(|ui| {
@@ -249,6 +250,18 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                         }
                     }
                 });
+                ui.add_space(14.0);
+                ui.label(RichText::new("Graph columns").strong());
+                ui.horizontal(|ui| {
+                    let before = *columns;
+                    ui.checkbox(&mut columns.author, "Author");
+                    ui.checkbox(&mut columns.date, "Date");
+                    ui.checkbox(&mut columns.sha, "SHA");
+                    if *columns != before {
+                        acts.push(Action::SetColumns(*columns));
+                    }
+                });
+                ui.weak("You can also right-click the graph's header to choose them.");
                 ui.add_space(14.0);
                 ui.label(RichText::new("Editor").strong());
                 ui.horizontal(|ui| {

@@ -22,7 +22,7 @@ use crate::avatar::Avatars;
 use crate::git::{self, CommitDetail, Diff, DiffTarget, RefKind, RepoState, Snapshot};
 use crate::launch;
 use crate::scan;
-use crate::settings::{Ai, Hidden, Settings, Theme, Trust};
+use crate::settings::{Ai, GraphColumns, Hidden, Settings, Theme, Trust};
 use crate::worker::{Msg, Worker};
 
 const PAGE: usize = 2000;
@@ -66,6 +66,7 @@ enum Action {
     OpenSearch,
     Generate,
     SetSplit(bool),
+    SetColumns(GraphColumns),
     Undo,
     SetGravatar(bool),
     Reword(String, String),
@@ -96,6 +97,7 @@ enum Dialog {
         show_key: bool,
         gravatar: bool,
         editor: String,
+        columns: GraphColumns,
         test: Option<Result<String, String>>,
         models: Vec<String>,
     },
@@ -1093,6 +1095,10 @@ impl GitMe {
                 self.avatars.enabled = on;
                 self.settings.save();
             }
+            Action::SetColumns(columns) => {
+                self.settings.columns = columns;
+                self.settings.save();
+            }
             Action::SetSplit(split) => {
                 self.settings.split_diff = split;
                 self.settings.save();
@@ -1120,6 +1126,7 @@ impl GitMe {
                     show_key: false,
                     gravatar: self.settings.author_pictures,
                     editor: self.settings.editor.clone(),
+                    columns: self.settings.columns,
                     test: None,
                     models: Vec::new(),
                 });
@@ -1892,6 +1899,7 @@ impl eframe::App for GitMe {
 
         let ai_ready = self.settings.ai.configured();
         let split = self.settings.split_diff;
+        let columns = self.settings.columns;
         if let Some(repo) = &mut self.repo {
             let busy = repo.busy.is_some();
             Self::state_banner(ui, &repo.snap, &mut acts);
@@ -1914,7 +1922,7 @@ impl eframe::App for GitMe {
                     } else if repo.file_view.is_some() {
                         file_view::show(ui, repo, &mut acts);
                     } else {
-                        history::show(ui, repo, &self.avatars, &mut acts);
+                        history::show(ui, repo, columns, &self.avatars, &mut acts);
                     }
                 });
         } else {
