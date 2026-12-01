@@ -153,21 +153,19 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
                 cancel = ui.button("Cancel").clicked();
             });
         } else {
-            ui.horizontal_top(|ui| {
-                let edit = ui
-                    .with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                        ui.add_enabled(
-                            !busy && detail.editable.is_ok(),
-                            egui::Button::new("Edit message").small(),
-                        )
-                        .on_disabled_hover_text(detail.editable.as_ref().err().map_or("Busy", String::as_str))
-                        .on_hover_text("Change the subject and description of this commit")
-                    })
-                    .inner;
-                if edit.clicked() {
-                    *editing = Some((subject.to_string(), body.trim().to_string()));
-                }
-            });
+            if !busy && detail.editable.is_ok() {
+                ui.horizontal_top(|ui| {
+                    let edit = ui
+                        .with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            ui.add(egui::Button::new("Edit message").small())
+                                .on_hover_text("Change the subject and description of this commit")
+                        })
+                        .inner;
+                    if edit.clicked() {
+                        *editing = Some((subject.to_string(), body.trim().to_string()));
+                    }
+                });
+            }
             ui.label(RichText::new(subject).strong().size(15.0));
             if !body.trim().is_empty() {
                 ui.add_space(4.0);
