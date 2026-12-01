@@ -57,7 +57,8 @@ pub fn run<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Result<String, String> {
 }
 
 pub fn run_with_input<S: AsRef<OsStr>>(dir: &Path, args: &[S], input: &str) -> Result<String, String> {
-    run_with_env(dir, args, input, &[])
+    // An interactive rebase reads its todo list from our stdin.
+    run_with_env(dir, args, input, &[("GIT_SEQUENCE_EDITOR", "cat >")])
 }
 
 fn run_with_env<S: AsRef<OsStr>>(dir: &Path, args: &[S], input: &str, env: &[(&str, &str)]) -> Result<String, String> {
@@ -1152,6 +1153,87 @@ fn hunk_start(line: &str) -> (u32, u32) {
     (old, number('+'))
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Step {
+    Pick,
+    Squash,
+    Fixup,
+    Edit,
+    Drop,
+}
+
+impl Step {
+    pub const ALL: [Step; 5] = [Step::Pick, Step::Squash, Step::Fixup, Step::Edit, Step::Drop];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Step::Pick => "pick",
+            Step::Squash => "squash",
+            Step::Fixup => "fixup",
+            Step::Edit => "edit",
+            Step::Drop => "drop",
+        }
+    }
+}
+
+pub struct RebaseStep {
+    pub step: Step,
+    pub hash: String,
+    pub subject: String,
+}
+
+pub struct RebasePlan {
+    pub base: String,
+    pub steps: Vec<RebaseStep>,
+    pub pushed: bool,
+}
+
+pub fn rebase_plan(repo: &Path, base: &str) -> Result<RebasePlan, String> {
+    if run(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() {
+        return Err("Check out a branch to rebase it.".into());
+    }
+    if run(repo, &["merge-base", "--is-ancestor", base, "HEAD"]).is_err() {
+        return Err("Pick a commit on the current branch.".into());
+    }
+    if !run(repo, &["status", "--porcelain", "--untracked-files=no"])?
+        .trim()
+        .is_empty()
+    {
+        return Err("Commit or stash your changes before rebasing.".into());
+    }
+    let range = format!("{base}..HEAD");
+    if !run(repo, &["rev-list", "--merges", &range])?.trim().is_empty() {
+        return Err("There are merge commits after this one, so it can't be rebased here.".into());
+    }
+    let steps: Vec<RebaseStep> = run(repo, &["log", "--reverse", "--format=%H%x1f%s", &range])?
+        .lines()
+        .filter_map(|line| line.split_once('\x1f'))
+        .map(|(hash, subject)| RebaseStep {
+            step: Step::Pick,
+            hash: hash.to_string(),
+            subject: subject.to_string(),
+        })
+        .collect();
+    let Some(first) = steps.first() else {
+        return Err("There are no commits after this one.".into());
+    };
+    let pushed = !run(repo, &["branch", "-r", "--contains", &first.hash])?
+        .trim()
+        .is_empty();
+    Ok(RebasePlan {
+        base: base.to_string(),
+        steps,
+        pushed,
+    })
+}
+
+pub fn rebase_todo(steps: &[RebaseStep]) -> String {
+    steps
+        .iter()
+        .map(|s| format!("{} {}\n", s.step.word(), s.hash))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1329,6 +1411,34 @@ mod tests {
                 .unwrap()
                 .contains("dirty.txt")
         );
+    }
+
+    #[test]
+    fn rebases_with_a_prepared_todo_list() {
+        let dir = repo("rebase", "a\n");
+        let base = run(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        for name in ["one", "two", "three", "four"] {
+            std::fs::write(dir.join(name), name).unwrap();
+            run(&dir, &["add", name]).unwrap();
+            run(&dir, &["commit", "-qm", name]).unwrap();
+        }
+        let mut plan = rebase_plan(&dir, &base).unwrap();
+        assert!(!plan.pushed);
+        let subjects: Vec<&str> = plan.steps.iter().map(|s| s.subject.as_str()).collect();
+        assert_eq!(subjects, ["one", "two", "three", "four"]);
+        plan.steps.swap(0, 2);
+        plan.steps[1].step = Step::Fixup;
+        plan.steps[3].step = Step::Drop;
+        run_with_input(&dir, &["rebase", "-i", &plan.base], &rebase_todo(&plan.steps)).unwrap();
+        assert_eq!(run(&dir, &["log", "--format=%s"]).unwrap(), "one\nthree\ninit\n");
+        assert_eq!(
+            run(&dir, &["show", "--name-only", "--format=", "HEAD~1"]).unwrap(),
+            "three\ntwo\n"
+        );
+        assert!(!dir.join("four").exists());
+
+        std::fs::write(dir.join("one"), "changed").unwrap();
+        assert!(rebase_plan(&dir, &base).is_err());
     }
 
     #[test]

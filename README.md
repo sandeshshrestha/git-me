@@ -64,6 +64,8 @@ every month. GitMe is a single native binary written in Rust:
 - Open several repositories side by side in tabs; GitMe reopens them next time and only loads a tab
   when you switch to it
 - Submodules in the sidebar; double-click one to open it in its own tab
+- Interactive rebase: right-click a commit to reorder, squash, fix up, edit or drop the commits made
+  after it, oldest first, with a warning when any of them are already pushed
 - Long rebases and cherry-picks show live progress (for example "Rebasing commit 972 of 1500")
 - When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped. Your
   side and the incoming side are highlighted in different colors; use ours, use theirs or mark a file
@@ -78,6 +80,8 @@ every month. GitMe is a single native binary written in Rust:
 ![Diff view](docs/screenshot-diff.png)
 
 ![Resolving a merge conflict](docs/screenshot-conflict.png)
+
+![Interactive rebase](docs/screenshot-rebase.png)
 
 ## Installation
 
@@ -186,6 +190,7 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 - **Double-click** a branch in the sidebar to check it out.
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
   revert them together.
+- **Right-click a commit** and choose **Interactive rebase from here…** to rework the commits after it.
 - **Right-click** branches, tags, stashes, commits and files for everything else, including file
   history and blame. In a file's history, click a commit to see its details and files in the sidebar.
 - **Hover** any toolbar button to see what it does and which git command it runs.

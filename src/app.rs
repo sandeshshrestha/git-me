@@ -69,6 +69,7 @@ enum Action {
     Undo,
     SetGravatar(bool),
     Reword(String, String),
+    PlanRebase(String),
     OpenSettings,
     TestAi(Ai),
     SaveAi(Ai),
@@ -115,6 +116,7 @@ enum Dialog {
     Stash {
         message: String,
     },
+    Rebase(git::RebasePlan),
     Clone {
         url: String,
         parent: String,
@@ -734,6 +736,14 @@ impl GitMe {
                     }
                 }
                 Msg::Avatar(email, image) => self.avatars.loaded(ctx, email, image),
+                Msg::RebasePlan(path, result) => {
+                    if self.repo.as_ref().is_some_and(|r| r.path == path) {
+                        match result {
+                            Ok(plan) => self.dialog = Some(Dialog::Rebase(plan)),
+                            Err(e) => self.error = Some(e),
+                        }
+                    }
+                }
                 Msg::Reworded(path, result) => {
                     self.busy = None;
                     let active = self.repo.as_ref().is_some_and(|r| r.path == path);
@@ -1026,6 +1036,14 @@ impl GitMe {
                 self.worker.spawn(move || {
                     let result = git::reword(&path, &hash, &message);
                     Msg::Reworded(path, result)
+                });
+            }
+            Action::PlanRebase(base) => {
+                let Some(repo) = &self.repo else { return };
+                let path = repo.path.clone();
+                self.worker.spawn(move || {
+                    let plan = git::rebase_plan(&path, &base);
+                    Msg::RebasePlan(path, plan)
                 });
             }
             Action::SetGravatar(on) => {

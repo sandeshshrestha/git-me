@@ -5,6 +5,7 @@ use eframe::egui::{self, Key, RichText};
 
 use super::{Action, Dialog, icons, short};
 use crate::askpass::Request;
+use crate::git::{Step, rebase_todo};
 use crate::settings::Theme;
 
 const TESTING: &str = "Testing…";
@@ -74,6 +75,17 @@ fn name_check(ui: &mut egui::Ui, name: &str) -> bool {
     valid
 }
 
+fn move_button(ui: &mut egui::Ui, enabled: bool, up: bool) -> bool {
+    let resp = ui.add_enabled(enabled, egui::Button::new("").min_size(egui::vec2(20.0, 18.0)));
+    let color = if enabled {
+        ui.style().interact(&resp).fg_stroke.color
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    icons::arrow(ui.painter(), resp.rect.center(), color, up);
+    resp.clicked()
+}
+
 pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Action>) {
     let Some(current) = dialog else { return };
     let mut done = None;
@@ -139,6 +151,71 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                             args.push(message.trim().to_string());
                         }
                         Action::Git(args)
+                    })
+                });
+            }
+            Dialog::Rebase(plan) => {
+                ui.set_width(560.0);
+                ui.label(
+                    RichText::new(format!("Interactive rebase onto {}", short(&plan.base)))
+                        .strong()
+                        .size(15.0),
+                );
+                ui.weak("Oldest commit first. Squash and fixup fold a commit into the one above it.");
+                if plan.pushed {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "Some of these commits are already pushed: rebasing rewrites history others may have.",
+                    );
+                }
+                ui.add_space(6.0);
+                let count = plan.steps.len();
+                let mut swap = None;
+                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    for (i, row) in plan.steps.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            if move_button(ui, i > 0, true) {
+                                swap = Some(i - 1);
+                            }
+                            if move_button(ui, i + 1 < count, false) {
+                                swap = Some(i);
+                            }
+                            egui::ComboBox::from_id_salt(("step", i))
+                                .width(80.0)
+                                .selected_text(row.step.word())
+                                .show_ui(ui, |ui| {
+                                    for step in Step::ALL {
+                                        ui.selectable_value(&mut row.step, step, step.word());
+                                    }
+                                });
+                            ui.monospace(short(&row.hash));
+                            let subject = RichText::new(&row.subject);
+                            ui.label(if row.step == Step::Drop {
+                                subject.strikethrough().weak()
+                            } else {
+                                subject
+                            });
+                        });
+                    }
+                });
+                if let Some(i) = swap {
+                    plan.steps.swap(i, i + 1);
+                    ui.ctx().request_repaint();
+                }
+                let first = plan.steps.iter().find(|s| s.step != Step::Drop);
+                let valid = !first.is_some_and(|s| matches!(s.step, Step::Squash | Step::Fixup));
+                if !valid {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        "The first commit can't be squashed: there is nothing above it to fold into.",
+                    );
+                }
+                done = buttons(ui, "Start rebase", valid).map(|ok| {
+                    ok.then(|| {
+                        Action::Patch(
+                            vec!["rebase".into(), "-i".into(), plan.base.clone()],
+                            rebase_todo(&plan.steps),
+                        )
                     })
                 });
             }

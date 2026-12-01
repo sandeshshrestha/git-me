@@ -747,6 +747,15 @@ fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<A
             ));
         }
     });
+    if repo.snap.branch.is_some()
+        && repo.snap.head.as_deref() != Some(hash)
+        && ui
+            .button("Interactive rebase from here…")
+            .on_hover_text("Reorder, squash, edit or drop the commits made after this one")
+            .clicked()
+    {
+        acts.push(Action::PlanRebase(hash.to_string()));
+    }
     ui.separator();
     if ui.button("Copy commit hash").clicked() {
         ui.ctx().copy_text(hash.to_string());
