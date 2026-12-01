@@ -129,12 +129,16 @@ fn history(ui: &mut egui::Ui, repo: &Repo, commits: &[crate::git::FileCommit], a
                 );
                 if resp.clicked() {
                     acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
+                }
+                if resp.double_clicked() {
                     acts.push(Action::Diff(DiffTarget::Commit {
                         hash: commit.hash.clone(),
                         file: commit.file.clone(),
                     }));
                 }
-                resp.on_hover_text("Click to see this version's changes. Close the diff to come back here.");
+                resp.on_hover_text(
+                    "Click to see the commit in the sidebar. Double-click to see this file's changes; close the diff to come back here.",
+                );
             }
         });
 }

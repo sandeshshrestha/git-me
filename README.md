@@ -173,7 +173,8 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
   revert them together.
 - **Right-click** branches, tags, stashes, commits and files for everything else, including file
-  history and blame.
+  history and blame. In a file's history, click a commit to see it in the sidebar and double-click it
+  to see that version's diff.
 - **Hover** any toolbar button to see what it does and which git command it runs.
 
 | Shortcut | Action |
