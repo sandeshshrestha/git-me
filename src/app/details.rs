@@ -204,42 +204,57 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
         if repo.snap.state == RepoState::Merging && repo.message.is_empty() {
             ui.weak("Finishing a merge: leave the message empty and press Continue above to use the default message.");
         }
-        ui.horizontal_top(|ui| {
-            ui.add_enabled(
-                !repo.generating,
-                egui::TextEdit::multiline(&mut repo.message)
-                    .hint_text("Commit message")
-                    .desired_rows(4)
-                    .desired_width(ui.available_width() - 34.0),
-            );
-            if repo.generating {
-                ui.add_sized([26.0, 26.0], egui::Spinner::new());
-                return;
-            }
-            let tip = if ai_ready {
-                "Generate a commit message from the staged changes with AI"
-            } else {
-                "Generate commit messages with AI: set up an OpenAI-compatible endpoint in Settings"
-            };
-            let button = ui
-                .add_enabled(
-                    staged > 0 || !ai_ready,
-                    egui::Button::new("")
-                        .fill(Color32::from_rgb(110, 90, 230))
-                        .corner_radius(5.0)
-                        .min_size(vec2(26.0, 26.0)),
-                )
-                .on_hover_text(tip)
-                .on_disabled_hover_text("Stage some changes first");
-            icons::sparkle(ui.painter(), button.rect.center(), Color32::WHITE);
-            if button.clicked() {
-                acts.push(if ai_ready {
-                    Action::Generate
+        let editor = ui.add_enabled(
+            !repo.generating,
+            egui::TextEdit::multiline(&mut repo.message)
+                .hint_text("Commit message")
+                .desired_rows(4)
+                .desired_width(f32::INFINITY)
+                .margin(egui::Margin {
+                    left: 6,
+                    right: 32,
+                    top: 4,
+                    bottom: 4,
+                }),
+        );
+        let spot = Rect::from_min_size(
+            pos2(editor.rect.right() - 29.0, editor.rect.top() + 3.0),
+            vec2(26.0, 26.0),
+        );
+        egui::Area::new(egui::Id::unique("generate"))
+            .order(egui::Order::Middle)
+            .fixed_pos(spot.min)
+            .show(ui.ctx(), |ui| {
+                if repo.generating {
+                    ui.add_sized(spot.size(), egui::Spinner::new());
+                    return;
+                }
+                let (rect, button) = ui.allocate_exact_size(spot.size(), Sense::click());
+                let enabled = staged > 0 || !ai_ready;
+                let violet = if ui.visuals().dark_mode {
+                    Color32::from_rgb(166, 128, 255)
                 } else {
-                    Action::OpenSettings
-                });
-            }
-        });
+                    Color32::from_rgb(112, 76, 214)
+                };
+                if enabled && button.hovered() {
+                    ui.painter().rect_filled(rect, 6.0, violet.gamma_multiply(0.18));
+                }
+                let color = if enabled { violet } else { violet.gamma_multiply(0.4) };
+                icons::sparkle(ui.painter(), rect.center(), color);
+                let tip = match (ai_ready, enabled) {
+                    (false, _) => "Generate commit messages with AI: set up an endpoint in Settings",
+                    (true, true) => "Generate a commit message from the staged changes with AI",
+                    (true, false) => "Stage some changes first, then generate a commit message with AI",
+                };
+                let button = button.on_hover_text(tip);
+                if enabled && button.clicked() {
+                    acts.push(if ai_ready {
+                        Action::Generate
+                    } else {
+                        Action::OpenSettings
+                    });
+                }
+            });
         ui.horizontal(|ui| {
             if ui.checkbox(&mut repo.amend, "Amend").changed() && repo.amend && repo.message.trim().is_empty() {
                 acts.push(Action::PrefillAmend);
