@@ -9,6 +9,7 @@ mod graph;
 mod launch;
 mod scan;
 mod settings;
+mod update;
 mod worker;
 
 use eframe::egui;

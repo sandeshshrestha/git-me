@@ -29,6 +29,7 @@ pub enum Msg {
     Avatar(String, Option<egui::ColorImage>),
     Progress(Option<PathBuf>, String),
     Fetched(PathBuf),
+    Latest(Option<String>),
 }
 
 pub struct Worker {

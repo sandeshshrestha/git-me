@@ -102,6 +102,9 @@ pub struct Settings {
     pub zoom: f32,
     pub terminal: String,
     pub fetch_minutes: u64,
+    pub check_updates: bool,
+    pub update_checked: u64,
+    pub latest: String,
 }
 
 impl Default for Settings {
@@ -121,6 +124,9 @@ impl Default for Settings {
             zoom: 1.0,
             terminal: String::new(),
             fetch_minutes: 5,
+            check_updates: true,
+            update_checked: 0,
+            latest: String::new(),
         }
     }
 }

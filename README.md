@@ -28,7 +28,7 @@ every month. GitMe is a single native binary written in Rust:
 - **Works with your setup.** GitMe runs the `git` already on your computer, so your SSH keys,
   credential helpers, hooks, commit signing and `.gitconfig` all work as they do in the terminal.
 - **Private.** No accounts, no telemetry. Apart from your Git remotes, it only fetches author pictures
-  from Gravatar, which you can turn off.
+  from Gravatar and, once a day, the latest release number from GitHub. Both can be turned off.
 
 ## Features
 
@@ -77,6 +77,7 @@ every month. GitMe is a single native binary written in Rust:
 - Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or your editor (`Ctrl+O`; VS Code by default). Both
   can be changed in **Settings**; **Open file** on a changed file opens it in the same editor
+- Shows **Update to x.y.z** next to the version number when a newer release is out
 - Refreshes automatically when the repository changes, and fetches the open repository in the background
   every 5 minutes (change or turn it off in **Settings**; remotes that need a password are skipped)
 - Light and dark themes, or follow the system
@@ -229,11 +230,13 @@ Settings and the list of recent repositories are stored in your user config fold
 - The build workflows pin every third-party action to a full commit hash and check the SHA-256 of
   downloaded build tools. CI checks every dependency against the RustSec advisory database and an
   allow-list of licenses on each push and every Monday, using `cargo deny`.
-- GitMe has no accounts, telemetry or update checks. Its only connections are:
-  - the fetches, pulls, pushes and clones you start, made by your own git;
+- GitMe has no accounts or telemetry. Its only connections are:
+  - fetches, pulls, pushes and clones, made by your own git: the ones you start, plus a background
+    fetch of the open repository every 5 minutes (**Settings → Fetch automatically**);
+  - GitHub's latest-release endpoint, at most once a day, to show when a new version is out. Nothing
+    about you or your repositories is sent. Turn it off in **Settings → Updates**;
   - Gravatar, for author pictures: it receives a SHA-256 hash of each visible author's email address.
-    Pictures are cached for a week. Turn this off in **Settings → Author pictures** and GitMe makes no
-    connections of its own;
+    Pictures are cached for a week. Turn this off in **Settings → Author pictures**;
   - the AI endpoint you choose, only if you set one up and only when you click the generate button.
 - AI requests go over HTTPS (plain HTTP only to a model on your own computer) through the system
   `curl`, with the API key passed on standard input so it never shows up in process listings. The key

@@ -23,6 +23,7 @@ use crate::git::{self, CommitDetail, Diff, DiffTarget, Oid, RefKind, RepoState, 
 use crate::launch;
 use crate::scan;
 use crate::settings::{Ai, GraphColumns, Hidden, Settings, Theme, Trust};
+use crate::update;
 use crate::worker::{Msg, Worker};
 
 const PAGE: usize = 2000;
@@ -58,6 +59,8 @@ enum Action {
     OpenEditor,
     Trust(PathBuf, Vec<String>, bool),
     InstallGit,
+    Download,
+    SetUpdateCheck(bool),
     CheckGit,
     SetEditor(String),
     SetTerminal(String),
@@ -102,6 +105,7 @@ enum Dialog {
         editor: String,
         terminal: String,
         fetch_minutes: u64,
+        check_updates: bool,
         columns: GraphColumns,
         test: Option<Result<String, String>>,
         models: Vec<String>,
@@ -278,6 +282,7 @@ pub struct GitMe {
     prompts: VecDeque<askpass::Request>,
     avatars: Avatars,
     secret: String,
+    checking: bool,
 }
 
 fn git_action(args: &[&str]) -> Action {
@@ -305,6 +310,12 @@ fn tilde(path: &Path) -> String {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),
     }
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn short(hash: &str) -> &str {
@@ -392,6 +403,7 @@ impl GitMe {
             restoring: true,
             prompts: VecDeque::new(),
             secret: String::new(),
+            checking: false,
         };
         askpass::start(app.worker.sender(), cc.egui_ctx.clone());
         let last = app.settings.last.clone();
@@ -762,6 +774,14 @@ impl GitMe {
                         Err(e) => self.error = Some(e),
                     }
                 }
+                Msg::Latest(found) => {
+                    self.checking = false;
+                    self.settings.update_checked = now();
+                    if let Some(version) = found {
+                        self.settings.latest = version;
+                    }
+                    self.settings.save();
+                }
                 Msg::Fetched(path) => {
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
                         repo.fetching = false;
@@ -935,6 +955,14 @@ impl GitMe {
             self.refresh();
         } else if repo.index_dirty.swap(false, Ordering::Relaxed) || (gained_focus && !fresh) {
             self.refresh_status();
+        }
+    }
+
+    fn check_for_update(&mut self) {
+        let due = now().saturating_sub(self.settings.update_checked) > 24 * 3600;
+        if self.settings.check_updates && due && !self.checking {
+            self.checking = true;
+            self.worker.spawn(|| Msg::Latest(update::latest()));
         }
     }
 
@@ -1167,6 +1195,7 @@ impl GitMe {
                     editor: self.settings.editor.clone(),
                     terminal: self.settings.terminal.clone(),
                     fetch_minutes: self.settings.fetch_minutes,
+                    check_updates: self.settings.check_updates,
                     columns: self.settings.columns,
                     test: None,
                     models: Vec::new(),
@@ -1339,6 +1368,15 @@ impl GitMe {
                     self.settings.editor = editor;
                     self.settings.save();
                 }
+            }
+            Action::Download => {
+                if let Err(e) = launch::open_file(Path::new(update::PAGE)) {
+                    self.error = Some(e);
+                }
+            }
+            Action::SetUpdateCheck(on) => {
+                self.settings.check_updates = on;
+                self.settings.save();
             }
             Action::InstallGit => {
                 if let Err(e) = launch::install_git() {
@@ -1673,7 +1711,7 @@ impl GitMe {
         }
     }
 
-    fn status_bar(&self, ui: &mut egui::Ui) {
+    fn status_bar(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
@@ -1684,10 +1722,22 @@ impl GitMe {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.weak(self.git_version.as_deref().unwrap_or("git not found"));
-                    ui.weak(concat!("GitMe ", env!("CARGO_PKG_VERSION"), " ·"));
+                    ui.weak("·");
+                    if let Some(latest) = self.update() {
+                        let link = ui.link(format!("Update to {latest}"));
+                        if link.on_hover_text(update::PAGE).clicked() {
+                            acts.push(Action::Download);
+                        }
+                    }
+                    ui.weak(concat!("GitMe ", env!("CARGO_PKG_VERSION")));
                 });
             });
         });
+    }
+
+    fn update(&self) -> Option<&str> {
+        let latest = self.settings.latest.as_str();
+        (self.settings.check_updates && update::newer(latest, env!("CARGO_PKG_VERSION"))).then_some(latest)
     }
 
     fn error_bar(&mut self, ui: &mut egui::Ui) {
@@ -1944,6 +1994,7 @@ impl eframe::App for GitMe {
         self.receive(&ctx);
         self.auto_refresh(&ctx);
         self.periodic_fetch(&ctx);
+        self.check_for_update();
         self.search_history();
 
         let mut acts = Vec::new();
@@ -1951,7 +2002,7 @@ impl eframe::App for GitMe {
         self.tab_bar(ui, &mut acts);
         self.toolbar(ui, &mut acts);
         self.busy_banner(ui);
-        self.status_bar(ui);
+        self.status_bar(ui, &mut acts);
         self.error_bar(ui);
 
         let ai_ready = self.settings.ai.configured();

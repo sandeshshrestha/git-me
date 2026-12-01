@@ -229,6 +229,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 editor,
                 terminal,
                 fetch_minutes,
+                check_updates,
                 columns,
             } => {
                 ui.set_width(560.0);
@@ -369,6 +370,12 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     "Fetches the open repository in the background when you open it and then on this schedule. \
                      Remotes that would ask for a password are skipped.",
                 );
+                ui.add_space(14.0);
+                ui.label(RichText::new("Updates").strong());
+                if ui.checkbox(check_updates, "Tell me when a new version of GitMe is out").changed() {
+                    acts.push(Action::SetUpdateCheck(*check_updates));
+                }
+                ui.weak("Asks GitHub for the latest release at most once a day. Nothing about you or your repositories is sent.");
                 ui.add_space(14.0);
                 ui.label(RichText::new("Author pictures").strong());
                 if ui.checkbox(gravatar, "Show author pictures from Gravatar").changed() {
