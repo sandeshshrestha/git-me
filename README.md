@@ -44,6 +44,7 @@ every month. GitMe is a single native binary written in Rust:
 - File history (following renames) and blame for any file: right-click it, or use **History** and
   **Blame** in the diff
 - Stashes appear in the graph next to the commit they were made on
+- Signed commits (GPG or SSH) show whether the signature is verified, untrusted, expired or bad
 - Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
   per repository
 - Stage, unstage and discard whole files, single hunks or individual lines, then commit or amend
@@ -250,8 +251,8 @@ Settings and the list of recent repositories are stored in your user config fold
   `curl`, with the API key passed on standard input so it never shows up in process listings. The key
   is stored in GitMe's settings file, which only your user account can read.
 - Before opening a repository whose settings or hooks make git run programs on its own
-  (`core.fsmonitor`, filter programs, signing programs, `core.hooksPath` or hook files), GitMe lists them and offers to
-  open it safely, with all of them turned off. Your choice is remembered until those settings change.
+  (`core.fsmonitor`, filter programs, signing programs, `core.hooksPath` or hook files), GitMe lists them
+  and offers to open it safely, with all of them turned off. Your choice is remembered until those settings change.
 
 ## Building from source
 

@@ -928,6 +928,7 @@ pub struct CommitDetail {
     pub message: String,
     pub files: Vec<FileChange>,
     pub editable: Result<(), String>,
+    pub signature: Option<(char, String)>,
 }
 
 pub fn detail(repo: &Path, rev: &str) -> Result<CommitDetail, String> {
@@ -937,13 +938,24 @@ pub fn detail(repo: &Path, rev: &str) -> Result<CommitDetail, String> {
             "show",
             "-s",
             DATE_FORMAT,
-            "--format=%H%x1f%P%x1f%an <%ae>%x1f%ad%x1f%B",
+            "--format=%H%x1f%P%x1f%an <%ae>%x1f%ad%x1f%G?%x1f%GS%x1f%B",
             rev,
         ],
     )?;
-    let mut f = meta.splitn(5, '\x1f');
+    let mut f = meta.splitn(7, '\x1f');
     let mut field = || f.next().unwrap_or_default().to_string();
-    let (hash, parents, author, date, message) = (field(), field(), field(), field(), field());
+    let (hash, parents, author, date) = (field(), field(), field(), field());
+    let (status, signer, message) = (field(), field(), field());
+    let mut status = status.chars().next().unwrap_or('N');
+    if status == 'N'
+        && run(repo, &["cat-file", "commit", &hash])?
+            .lines()
+            .take_while(|l| !l.is_empty())
+            .any(|l| l.starts_with("gpgsig"))
+    {
+        status = 'E';
+    }
+    let signature = (status != 'N').then_some((status, signer));
     let date = without_seconds(&date);
     let files = run(
         repo,
@@ -958,6 +970,7 @@ pub fn detail(repo: &Path, rev: &str) -> Result<CommitDetail, String> {
     )?;
     let editable = can_reword(repo, &hash);
     Ok(CommitDetail {
+        signature,
         editable,
         parents: parents.split_whitespace().map(String::from).collect(),
         files: parse_name_status(&files),
@@ -1409,6 +1422,7 @@ mod tests {
             &["config", "user.name", "Test"],
             &["config", "user.email", "test@example.com"],
             &["config", "core.autocrlf", "false"],
+            &["config", "commit.gpgsign", "false"],
         ] {
             run(&dir, args).unwrap();
         }
@@ -1696,6 +1710,37 @@ mod tests {
         open_safely(&dir, &risks);
         let _ = run(&dir, &["commit", "-S", "--allow-empty", "-qm", "signed"]);
         assert!(!marker.exists(), "the signing program ran despite opening safely");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reads_ssh_signature_status() {
+        let dir = repo("signed", "a\n");
+        let key = dir.join(".git").join("key");
+        let made = std::process::Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "test", "-f"])
+            .arg(&key)
+            .status();
+        if !made.is_ok_and(|s| s.success()) {
+            return;
+        }
+        run(&dir, &["config", "gpg.format", "ssh"]).unwrap();
+        run(&dir, &["config", "user.signingkey", &format!("{}.pub", key.display())]).unwrap();
+        run(&dir, &["commit", "-S", "--allow-empty", "-qm", "signed"]).unwrap();
+        assert_eq!(detail(&dir, "HEAD~1").unwrap().signature, None);
+        assert_eq!(detail(&dir, "HEAD").unwrap().signature.map(|s| s.0), Some('E'));
+
+        let public = std::fs::read_to_string(format!("{}.pub", key.display())).unwrap();
+        let allowed = dir.join(".git").join("allowed");
+        std::fs::write(&allowed, format!("test@example.com {public}")).unwrap();
+        run(
+            &dir,
+            &["config", "gpg.ssh.allowedSignersFile", &allowed.display().to_string()],
+        )
+        .unwrap();
+        let signature = detail(&dir, "HEAD").unwrap().signature.unwrap();
+        assert_eq!(signature.0, 'G');
+        assert!(signature.1.contains("test@example.com"), "{}", signature.1);
     }
 
     #[test]

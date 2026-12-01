@@ -203,6 +203,26 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
                 ui.weak("Date");
                 ui.label(&detail.date);
                 ui.end_row();
+                if let Some((status, signer)) = &detail.signature {
+                    let visuals = ui.visuals();
+                    let (text, color) = match status {
+                        'G' => ("Verified", Color32::from_rgb(63, 185, 80)),
+                        'U' => ("Signed, key not trusted", visuals.warn_fg_color),
+                        'X' | 'Y' => ("Signed, expired", visuals.warn_fg_color),
+                        'R' => ("Signed with a revoked key", visuals.error_fg_color),
+                        'B' => ("Bad signature", visuals.error_fg_color),
+                        _ => ("Signed, can't be checked", visuals.weak_text_color()),
+                    };
+                    ui.weak("Signature");
+                    let label = ui.colored_label(color, format!("{text}  {signer}").trim_end());
+                    if *status == 'E' {
+                        label.on_hover_text(
+                            "Git couldn't check this signature: the signer's key isn't available, or for SSH \
+                             signatures gpg.ssh.allowedSignersFile isn't set up.",
+                        );
+                    }
+                    ui.end_row();
+                }
                 if !detail.parents.is_empty() {
                     ui.weak("Parents");
                     ui.horizontal(|ui| {
