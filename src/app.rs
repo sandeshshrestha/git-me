@@ -65,6 +65,7 @@ enum Action {
     SetMarks(BTreeSet<String>),
     OpenSearch,
     Generate,
+    Undo,
     SetGravatar(bool),
     Reword(String, String),
     OpenSettings,
@@ -895,6 +896,10 @@ impl GitMe {
                 acts.push(Action::Refresh);
             }
         });
+        let typing = ctx.memory(|m| m.focused().is_some());
+        if !typing && ctx.input_mut(|i| i.consume_shortcut(&command(Key::Z))) {
+            acts.push(Action::Undo);
+        }
         let modal_open = self.dialog.is_some() || self.palette.is_some() || !self.prompts.is_empty();
         if !modal_open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             acts.push(Action::Escape);
@@ -1026,6 +1031,22 @@ impl GitMe {
                 self.settings.author_pictures = on;
                 self.avatars.enabled = on;
                 self.settings.save();
+            }
+            Action::Undo => {
+                let Some(repo) = &self.repo else { return };
+                let Some(undo) = repo.snap.undo.as_ref().filter(|u| u.blocked.is_none()) else {
+                    return;
+                };
+                let keeps = if undo.args[1] == "--soft" {
+                    "Your changes from that commit stay staged."
+                } else {
+                    "Uncommitted changes are kept; git refuses if they would be overwritten."
+                };
+                self.dialog = Some(Dialog::Confirm {
+                    text: format!("Undo \"{}\"? {keeps}", undo.what),
+                    args: undo.args.clone(),
+                    input: None,
+                });
             }
             Action::OpenSettings => {
                 self.dialog = Some(Dialog::Settings {
@@ -1446,6 +1467,23 @@ impl GitMe {
                         .on_disabled_hover_text("There are no stashes to restore.");
                         if pop.clicked() {
                             acts.push(git_action(&["stash", "pop"]));
+                        }
+                        ui.separator();
+                        let undo = snap.undo.as_ref();
+                        let ready = undo.is_some_and(|u| u.blocked.is_none());
+                        let text = match undo {
+                            Some(u) => format!("Undo the last change on this branch: {}", u.what),
+                            None => "Nothing to undo on this branch.".to_string(),
+                        };
+                        let button = hint(
+                            ui.add_enabled(ready, egui::Button::new("Undo")),
+                            "Undo  (Ctrl+Z)",
+                            &text,
+                            undo.map(|u| u.args.join(" ")).as_deref().map(|a| format!("git {a}")).as_deref(),
+                        )
+                        .on_disabled_hover_text(undo.and_then(|u| u.blocked.clone()).unwrap_or(text.clone()));
+                        if button.clicked() {
+                            acts.push(Action::Undo);
                         }
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

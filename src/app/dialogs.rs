@@ -316,6 +316,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     ("Enter  /  Shift+Enter".into(), "Next / previous search match"),
                     (format!("{key}+Tab  /  {key}+Shift+Tab"), "Next / previous tab"),
                     (format!("{key}+W"), "Close the tab"),
+                    (format!("{key}+Z"), "Undo the last change on the branch"),
                     (format!("{key}+Enter"), "Commit"),
                     ("Up  /  Down".into(), "Move through commits"),
                     ("Esc".into(), "Close the diff, file view, search or dialog"),

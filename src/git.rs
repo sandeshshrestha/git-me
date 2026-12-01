@@ -215,6 +215,7 @@ pub struct Snapshot {
     pub status: Status,
     pub state: RepoState,
     pub progress: Option<Progress>,
+    pub undo: Option<Undo>,
     pub commits: Vec<Commit>,
     pub graph: Vec<Row>,
     pub layout: Layout,
@@ -278,6 +279,38 @@ impl History {
         found.retain(|hash| !self.helpers.contains(hash));
         found
     }
+}
+
+pub struct Undo {
+    pub what: String,
+    pub args: Vec<String>,
+    pub blocked: Option<String>,
+}
+
+fn last_move(repo: &Path) -> Option<Undo> {
+    run(repo, &["symbolic-ref", "-q", "HEAD"]).ok()?;
+    let what = run(repo, &["reflog", "-n1", "--format=%gs", "HEAD"])
+        .ok()?
+        .trim()
+        .to_string();
+    let before = run(repo, &["rev-parse", "--verify", "--quiet", "HEAD@{1}"])
+        .ok()?
+        .trim()
+        .to_string();
+    if what.is_empty() || before.is_empty() || what.starts_with("checkout:") || what.starts_with("clone:") {
+        return None;
+    }
+    let mode = if what.starts_with("commit") { "--soft" } else { "--keep" };
+    let pushed = !run(repo, &["branch", "-r", "--contains", "HEAD"])
+        .unwrap_or_default()
+        .trim()
+        .is_empty();
+    let blocked = pushed.then(|| "Already pushed: undoing it would rewrite history others may have.".to_string());
+    Some(Undo {
+        what,
+        args: vec!["reset".into(), mode.into(), before],
+        blocked,
+    })
 }
 
 pub struct StatusSnapshot {
@@ -382,6 +415,7 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         status,
         state: repo_state(git_dir),
         progress: progress(git_dir),
+        undo: last_move(repo),
         commits,
         graph,
         layout,
@@ -1248,5 +1282,23 @@ mod tests {
         open_safely(&normal, &risks);
         run(&normal, &["status"]).unwrap();
         assert!(!marker.exists(), "the fsmonitor program ran despite opening safely");
+    }
+
+    #[test]
+    fn undo_keeps_the_last_commit_staged_and_refuses_pushed_work() {
+        let dir = repo("undo", "a\n");
+        std::fs::write(dir.join("f.txt"), "a\nb\n").unwrap();
+        run(&dir, &["commit", "-qam", "second"]).unwrap();
+        let undo = last_move(&dir).unwrap();
+        assert_eq!(undo.what, "commit: second");
+        assert!(undo.blocked.is_none());
+        run(&dir, &undo.args).unwrap();
+        assert_eq!(run(&dir, &["log", "--format=%s"]).unwrap(), "init\n");
+        assert_eq!(run(&dir, &["diff", "--cached", "--name-only"]).unwrap(), "f.txt\n");
+
+        run(&dir, &["commit", "-qm", "again"]).unwrap();
+        let head = run(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        run(&dir, &["update-ref", "refs/remotes/origin/main", &head]).unwrap();
+        assert!(last_move(&dir).unwrap().blocked.is_some());
     }
 }

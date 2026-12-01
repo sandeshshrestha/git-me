@@ -57,6 +57,8 @@ every month. GitMe is a single native binary written in Rust:
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
 - Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
 - Stash, apply, pop and drop
+- Undo the last change on a branch (commit, amend, merge, rebase, reset, pull and more) with **Undo**
+  or `Ctrl/Cmd + Z`; undoing a commit keeps its changes staged, and pushed work is never rewritten
 - Clone and create repositories
 - Open several repositories side by side in tabs; GitMe reopens them next time and only loads a tab
   when you switch to it
@@ -192,6 +194,7 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 | `Ctrl/Cmd + F` | Search history; `Enter` / `Shift + Enter` for next / previous match |
 | `Ctrl/Cmd + Tab` / `Ctrl/Cmd + Shift + Tab` | Next / previous tab |
 | `Ctrl/Cmd + W` | Close the tab |
+| `Ctrl/Cmd + Z` | Undo the last change on the branch (when not typing in a text field) |
 | `Ctrl/Cmd + T` | Open the repository in a terminal |
 | `Ctrl/Cmd + O` | Open the repository in your editor (VS Code unless you pick another in Settings) |
 | `Ctrl/Cmd + Enter` | Commit |
