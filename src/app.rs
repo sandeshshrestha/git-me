@@ -305,7 +305,7 @@ impl GitMe {
         let settings = Settings::load();
         apply_theme(&cc.egui_ctx, settings.theme);
         let worker = Worker::new(cc.egui_ctx.clone());
-        let avatars = Avatars::new(worker.sender(), cc.egui_ctx.clone(), settings.gravatar);
+        let avatars = Avatars::new(worker.sender(), cc.egui_ctx.clone(), settings.author_pictures);
         let mut app = Self {
             worker,
             avatars,
@@ -878,7 +878,7 @@ impl GitMe {
                 });
             }
             Action::SetGravatar(on) => {
-                self.settings.gravatar = on;
+                self.settings.author_pictures = on;
                 self.avatars.enabled = on;
                 self.settings.save();
             }
@@ -887,7 +887,7 @@ impl GitMe {
                     theme: self.settings.theme,
                     ai: self.settings.ai.clone(),
                     show_key: false,
-                    gravatar: self.settings.gravatar,
+                    gravatar: self.settings.author_pictures,
                     test: None,
                     models: Vec::new(),
                 });

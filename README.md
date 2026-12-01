@@ -27,14 +27,15 @@ every month. GitMe is a single native binary written in Rust:
   There are no timers and no polling.
 - **Works with your setup.** GitMe runs the `git` already on your computer, so your SSH keys,
   credential helpers, hooks, commit signing and `.gitconfig` all work as they do in the terminal.
-- **Private.** It never talks to any server except the Git remotes you push to and pull from.
+- **Private.** No accounts, no telemetry. Apart from your Git remotes, it only fetches author pictures
+  from Gravatar, which you can turn off.
 
 ## Features
 
 - Search history with `Ctrl/Cmd + F` by message, author, hash or file name, with matches highlighted
   in the graph
-- Commit graph of all branches, remotes and tags, with colored lanes, author avatars (initials, or
-  Gravatar pictures if you turn them on in **Settings**) and branch labels
+- Commit graph of all branches, remotes and tags, with colored lanes, author pictures from Gravatar
+  (initials when an author has none; can be turned off in **Settings**) and branch labels
   that show whether a branch exists locally, on a remote, or both
 - Sidebar with local branches, remote branches, tags and stashes
 - File history (following renames) and blame for any file: right-click it, or use **History** and
@@ -209,10 +210,12 @@ Settings and the list of recent repositories are stored in your user config fold
   connection protected by a random per-session secret, and never stores it.
 - The build workflows pin every third-party action to a full commit hash and check the SHA-256 of
   downloaded build tools.
-- GitMe makes no network requests of its own. The only connections are the fetches, pulls, pushes and
-  clones you start, made by your own git, and two opt-in features: the AI endpoint you choose, contacted
-  only when you click the generate button, and Gravatar, which receives a SHA-256 hash of each visible
-  author's email address when author pictures are turned on. Pictures are cached for a week.
+- GitMe has no accounts, telemetry or update checks. Its only connections are:
+  - the fetches, pulls, pushes and clones you start, made by your own git;
+  - Gravatar, for author pictures: it receives a SHA-256 hash of each visible author's email address.
+    Pictures are cached for a week. Turn this off in **Settings → Author pictures** and GitMe makes no
+    connections of its own;
+  - the AI endpoint you choose, only if you set one up and only when you click the generate button.
 - AI requests go over HTTPS (plain HTTP only to a model on your own computer) through the system
   `curl`, with the API key passed on standard input so it never shows up in process listings. The key
   is stored in GitMe's settings file, which only your user account can read.

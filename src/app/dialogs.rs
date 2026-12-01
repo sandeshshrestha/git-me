@@ -177,7 +177,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     acts.push(Action::SetGravatar(*gravatar));
                 }
                 ui.weak(
-                    "Sends a SHA-256 hash of each author's email address to gravatar.com. Pictures are cached \
+                    "Sends a SHA-256 hash of each visible author's email address to gravatar.com. Pictures are cached \
                      for a week, and authors without one keep their initials.",
                 );
                 ui.add_space(14.0);

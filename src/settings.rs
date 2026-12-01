@@ -71,7 +71,7 @@ impl Ai {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub recent: Vec<PathBuf>,
@@ -80,7 +80,21 @@ pub struct Settings {
     pub theme: Theme,
     pub hidden: HashMap<PathBuf, Hidden>,
     pub ai: Ai,
-    pub gravatar: bool,
+    pub author_pictures: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            recent: Vec::new(),
+            last: None,
+            tabs: Vec::new(),
+            theme: Theme::default(),
+            hidden: HashMap::new(),
+            ai: Ai::default(),
+            author_pictures: true,
+        }
+    }
 }
 
 fn file() -> Option<PathBuf> {
