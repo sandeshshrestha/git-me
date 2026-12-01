@@ -14,7 +14,7 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 ## Features and polish
 
 - Drag a branch onto another branch to merge or rebase.
-- Git worktrees, and marking files stored with Git LFS.
+- Git worktrees.
 
 ## Distribution
 
