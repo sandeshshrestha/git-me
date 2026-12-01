@@ -151,7 +151,12 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 gravatar,
             } => {
                 ui.set_width(560.0);
-                ui.label(RichText::new("Settings").strong().size(15.0));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Settings").strong().size(15.0));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.weak(concat!("GitMe ", env!("CARGO_PKG_VERSION")));
+                    });
+                });
                 ui.add_space(8.0);
                 ui.label(RichText::new("Theme").strong());
                 ui.horizontal(|ui| {
