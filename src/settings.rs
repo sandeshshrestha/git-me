@@ -81,6 +81,7 @@ pub struct Settings {
     pub hidden: HashMap<PathBuf, Hidden>,
     pub ai: Ai,
     pub author_pictures: bool,
+    pub editor: String,
 }
 
 impl Default for Settings {
@@ -93,6 +94,7 @@ impl Default for Settings {
             hidden: HashMap::new(),
             ai: Ai::default(),
             author_pictures: true,
+            editor: "code".into(),
         }
     }
 }

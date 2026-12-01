@@ -33,14 +33,14 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 - Undo the last action using the reflog.
 - Live progress for push, pull, fetch and clone.
 - Side-by-side diffs and word-level change highlighting.
-- More in the Settings window: font size and zoom that persist, choice of editor and terminal, date
-  format, and an optional periodic fetch.
+- More in the Settings window: font size and zoom that persist, choice of terminal, date format, and an
+  optional periodic fetch.
 - Git worktrees, and marking files stored with Git LFS.
 
 ## Distribution
 
 - Homebrew, winget, Flathub and AUR packages for one-command installs.
-- Optional check for new versions, which would be the only network request GitMe makes on its own.
+- Optional check for new versions, off by default.
 
 ## Code health
 

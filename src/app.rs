@@ -55,7 +55,8 @@ enum Action {
     SwitchTab(usize),
     Clone(String, PathBuf),
     Terminal,
-    VsCode,
+    OpenEditor,
+    SetEditor(String),
     Palette,
     Theme(Theme),
     SetMarks(BTreeSet<String>),
@@ -84,6 +85,7 @@ enum Dialog {
         ai: Ai,
         show_key: bool,
         gravatar: bool,
+        editor: String,
         test: Option<Result<String, String>>,
         models: Vec<String>,
     },
@@ -730,7 +732,7 @@ impl GitMe {
                 acts.push(Action::Terminal);
             }
             if i.consume_shortcut(&command(Key::O)) {
-                acts.push(Action::VsCode);
+                acts.push(Action::OpenEditor);
             }
             if i.consume_shortcut(&command(Key::F)) {
                 acts.push(Action::OpenSearch);
@@ -888,6 +890,7 @@ impl GitMe {
                     ai: self.settings.ai.clone(),
                     show_key: false,
                     gravatar: self.settings.author_pictures,
+                    editor: self.settings.editor.clone(),
                     test: None,
                     models: Vec::new(),
                 });
@@ -1025,9 +1028,16 @@ impl GitMe {
                     self.error = Some(e);
                 }
             }
-            Action::VsCode => {
+            Action::SetEditor(editor) => {
+                let editor = editor.trim().to_string();
+                if !editor.is_empty() && editor != self.settings.editor {
+                    self.settings.editor = editor;
+                    self.settings.save();
+                }
+            }
+            Action::OpenEditor => {
                 if let Some(repo) = &self.repo
-                    && let Err(e) = launch::vscode(&repo.path)
+                    && let Err(e) = launch::editor(&self.settings.editor, &repo.path)
                 {
                     self.error = Some(e);
                 }

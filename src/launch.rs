@@ -80,29 +80,33 @@ pub fn terminal(dir: &Path) -> Result<(), String> {
     Err("No terminal found. Set the TERMINAL environment variable to your terminal's command.".into())
 }
 
-const NO_VSCODE: &str = "VS Code was not found. Install it and make sure the `code` command is on your PATH.";
-
-#[cfg(windows)]
-pub fn vscode(dir: &Path) -> Result<(), String> {
-    let mut cmd = Command::new("code.cmd");
-    cmd.arg(dir);
-    spawn(hidden(cmd)).map_err(|_| NO_VSCODE.to_string())
-}
-
-#[cfg(not(windows))]
-pub fn vscode(dir: &Path) -> Result<(), String> {
-    let mut cmd = Command::new("code");
-    cmd.arg(dir);
-    if spawn(cmd).is_ok() {
+pub fn editor(command: &str, dir: &Path) -> Result<(), String> {
+    let mut words = command.split_whitespace();
+    let program = words.next().unwrap_or("code");
+    let args: Vec<&str> = words.collect();
+    let attempt = |program: &str| {
+        let mut cmd = Command::new(program);
+        cmd.args(&args).arg(dir);
+        #[cfg(windows)]
+        let cmd = hidden(cmd);
+        spawn(cmd)
+    };
+    if attempt(program).is_ok() {
+        return Ok(());
+    }
+    #[cfg(windows)]
+    if attempt(&format!("{program}.cmd")).is_ok() {
         return Ok(());
     }
     #[cfg(target_os = "macos")]
-    {
+    if program == "code" {
         let mut cmd = Command::new("open");
         cmd.args(["-a", "Visual Studio Code"]).arg(dir);
         if spawn(cmd).is_ok() {
             return Ok(());
         }
     }
-    Err(NO_VSCODE.into())
+    Err(format!(
+        "Could not start the editor \"{program}\". Install it, make sure the command is on your PATH, or choose another editor in Settings."
+    ))
 }

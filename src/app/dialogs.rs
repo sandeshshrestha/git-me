@@ -149,6 +149,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 test,
                 models,
                 gravatar,
+                editor,
             } => {
                 ui.set_width(560.0);
                 ui.horizontal(|ui| {
@@ -171,6 +172,42 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                         }
                     }
                 });
+                ui.add_space(14.0);
+                ui.label(RichText::new("Editor").strong());
+                ui.horizontal(|ui| {
+                    let editors = [
+                        ("VS Code", "code"),
+                        ("VSCodium", "codium"),
+                        ("Cursor", "cursor"),
+                        ("Zed", "zed"),
+                        ("Sublime Text", "subl"),
+                        ("IntelliJ IDEA", "idea"),
+                        ("Fleet", "fleet"),
+                    ];
+                    let current = editors
+                        .iter()
+                        .find(|(_, c)| *c == editor.trim())
+                        .map_or("Other", |(name, _)| *name);
+                    egui::ComboBox::from_id_salt("editor")
+                        .selected_text(current)
+                        .width(140.0)
+                        .show_ui(ui, |ui| {
+                            for (name, command) in editors {
+                                if ui.selectable_label(editor.trim() == command, name).clicked() {
+                                    *editor = command.to_string();
+                                }
+                            }
+                        });
+                    ui.add(
+                        egui::TextEdit::singleline(editor)
+                            .hint_text("code")
+                            .desired_width(240.0),
+                    );
+                });
+                ui.weak(format!(
+                    "{}+O opens the repository with this command; the folder is passed as the last argument.",
+                    if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
+                ));
                 ui.add_space(14.0);
                 ui.label(RichText::new("Author pictures").strong());
                 if ui.checkbox(gravatar, "Show author pictures from Gravatar").changed() {
@@ -273,7 +310,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 let shortcuts = [
                     (format!("{key}+P"), "Find and open a repository"),
                     (format!("{key}+T"), "Open a terminal in the repository"),
-                    (format!("{key}+O"), "Open the repository in VS Code"),
+                    (format!("{key}+O"), "Open the repository in your editor"),
                     (format!("F5  or  {key}+R"), "Refresh"),
                     (format!("{key}+F"), "Search history"),
                     ("Enter  /  Shift+Enter".into(), "Next / previous search match"),
@@ -329,8 +366,9 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
         done = Some(None);
     }
     if let Some(action) = done {
-        if let Some(Dialog::Settings { ai, .. }) = dialog.as_ref() {
+        if let Some(Dialog::Settings { ai, editor, .. }) = dialog.as_ref() {
             acts.push(Action::SaveAi(ai.clone()));
+            acts.push(Action::SetEditor(editor.clone()));
         }
         acts.extend(action);
         *dialog = None;
