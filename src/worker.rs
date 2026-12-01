@@ -16,7 +16,7 @@ pub enum Msg {
     FileHistory(PathBuf, String, Result<Vec<FileCommit>, String>),
     Blame(PathBuf, String, Result<Vec<BlameLine>, String>),
     Askpass(crate::askpass::Request),
-    AiTest(Result<String, String>),
+    AiTest(Result<(String, Vec<String>), String>),
     Generated(PathBuf, Result<String, String>),
 }
 

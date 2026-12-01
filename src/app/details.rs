@@ -205,34 +205,39 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
             ui.weak("Finishing a merge: leave the message empty and press Continue above to use the default message.");
         }
         ui.horizontal_top(|ui| {
-            let room = if ai_ready { 34.0 } else { 0.0 };
             ui.add_enabled(
                 !repo.generating,
                 egui::TextEdit::multiline(&mut repo.message)
                     .hint_text("Commit message")
                     .desired_rows(4)
-                    .desired_width(ui.available_width() - room),
+                    .desired_width(ui.available_width() - 34.0),
             );
-            if !ai_ready {
-                return;
-            }
             if repo.generating {
                 ui.add_sized([26.0, 26.0], egui::Spinner::new());
                 return;
             }
+            let tip = if ai_ready {
+                "Generate a commit message from the staged changes with AI"
+            } else {
+                "Generate commit messages with AI: set up an OpenAI-compatible endpoint in Settings"
+            };
             let button = ui
                 .add_enabled(
-                    staged > 0,
+                    staged > 0 || !ai_ready,
                     egui::Button::new("")
                         .fill(Color32::from_rgb(110, 90, 230))
                         .corner_radius(5.0)
                         .min_size(vec2(26.0, 26.0)),
                 )
-                .on_hover_text("Generate a commit message from the staged changes with AI")
+                .on_hover_text(tip)
                 .on_disabled_hover_text("Stage some changes first");
             icons::sparkle(ui.painter(), button.rect.center(), Color32::WHITE);
             if button.clicked() {
-                acts.push(Action::Generate);
+                acts.push(if ai_ready {
+                    Action::Generate
+                } else {
+                    Action::OpenSettings
+                });
             }
         });
         ui.horizontal(|ui| {

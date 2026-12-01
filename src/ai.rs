@@ -95,26 +95,27 @@ fn request(ai: &Ai, url: &str, body: Option<&Value>) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|_| "The endpoint did not answer with JSON.".to_string())
 }
 
-pub fn test(ai: &Ai) -> Result<String, String> {
-    let url = format!("{}/models", base(ai)?);
-    let models = request(ai, &url, None)?;
-    let ids: Vec<&str> = models["data"]
+pub fn models(ai: &Ai) -> Result<Vec<String>, String> {
+    let list = request(ai, &format!("{}/models", base(ai)?), None)?;
+    Ok(list["data"]
         .as_array()
-        .map(|list| list.iter().filter_map(|m| m["id"].as_str()).collect())
-        .unwrap_or_default();
+        .map(|data| data.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect())
+        .unwrap_or_default())
+}
+
+pub fn test(ai: &Ai) -> Result<(String, Vec<String>), String> {
+    let ids = models(ai)?;
     let model = ai.model.trim();
-    if model.is_empty() || ids.is_empty() || ids.contains(&model) {
-        Ok(format!(
-            "Connected. The endpoint offers {} model{}.",
-            ids.len(),
-            if ids.len() == 1 { "" } else { "s" }
-        ))
-    } else {
-        Err(format!(
-            "Connected, but the endpoint has no model named \"{model}\". It offers: {}",
-            ids.join(", ")
-        ))
+    if !model.is_empty() && !ids.is_empty() && !ids.iter().any(|id| id == model) {
+        return Err(format!(
+            "Connected, but the endpoint has no model named \"{model}\". Pick one from the list."
+        ));
     }
+    let plural = if ids.len() == 1 { "" } else { "s" };
+    Ok((
+        format!("Connected. The endpoint offers {} model{plural}.", ids.len()),
+        ids,
+    ))
 }
 
 fn clean(message: &str) -> String {
@@ -145,8 +146,15 @@ pub fn commit_message(repo: &Path, ai: &Ai) -> Result<String, String> {
         None => diff,
     };
     let prompt = format!("Recent commit subjects:\n{recent}\nFiles changed:\n{files}\nStaged diff:\n{diff}");
+    let model = match ai.model.trim() {
+        "" => models(ai)?
+            .into_iter()
+            .next()
+            .ok_or("The endpoint offers no models. Set one in Settings.")?,
+        name => name.to_string(),
+    };
     let body = json!({
-        "model": ai.model.trim(),
+        "model": model,
         "temperature": 0.2,
         "messages": [
             { "role": "system", "content": INSTRUCTIONS },

@@ -67,7 +67,7 @@ impl Default for Ai {
 
 impl Ai {
     pub fn configured(&self) -> bool {
-        !self.endpoint.trim().is_empty() && !self.model.trim().is_empty()
+        !self.endpoint.trim().is_empty()
     }
 }
 

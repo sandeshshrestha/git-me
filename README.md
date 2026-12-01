@@ -43,7 +43,8 @@ every month. GitMe is a single native binary written in Rust:
   per repository
 - Stage, unstage and discard whole files, single hunks or individual lines, then commit or amend
 - Optional AI commit messages from the staged diff, with any OpenAI-compatible API (OpenAI, Ollama,
-  Open WebUI and others), set up under **Settings**
+  Open WebUI and others). Enter the endpoint URL and API key under **Settings**; the model is optional
+  and **Test connection** lists the ones your endpoint offers
 - Colored diffs with line numbers for commits, staged and unstaged changes
 - Fetch, pull and push (sets the upstream for new branches automatically). When git needs a username,
   password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still

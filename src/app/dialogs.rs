@@ -147,6 +147,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 ai,
                 show_key,
                 test,
+                models,
             } => {
                 ui.set_width(560.0);
                 ui.label(RichText::new("Settings").strong().size(15.0));
@@ -183,11 +184,23 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                         );
                         ui.end_row();
                         ui.label("Model");
-                        ui.add(
-                            egui::TextEdit::singleline(&mut ai.model)
-                                .hint_text("gpt-4o-mini")
-                                .desired_width(380.0),
-                        );
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut ai.model)
+                                    .hint_text("Optional: the endpoint's first model is used")
+                                    .desired_width(if models.is_empty() { 380.0 } else { 270.0 }),
+                            );
+                            if !models.is_empty() {
+                                egui::ComboBox::from_id_salt("models")
+                                    .selected_text("Choose")
+                                    .width(100.0)
+                                    .show_ui(ui, |ui| {
+                                        for model in models.iter() {
+                                            ui.selectable_value(&mut ai.model, model.clone(), model);
+                                        }
+                                    });
+                            }
+                        });
                         ui.end_row();
                         ui.label("Max input tokens");
                         ui.add(

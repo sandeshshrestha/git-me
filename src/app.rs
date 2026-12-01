@@ -60,6 +60,7 @@ enum Action {
     SetMarks(BTreeSet<String>),
     OpenSearch,
     Generate,
+    OpenSettings,
     TestAi(Ai),
     SaveAi(Ai),
     FileHistory(String),
@@ -80,6 +81,7 @@ enum Dialog {
         ai: Ai,
         show_key: bool,
         test: Option<Result<String, String>>,
+        models: Vec<String>,
     },
     Confirm {
         text: String,
@@ -620,8 +622,16 @@ impl GitMe {
                 }
                 Msg::Askpass(request) => self.prompts.push_back(request),
                 Msg::AiTest(result) => {
-                    if let Some(Dialog::Settings { test, .. }) = &mut self.dialog {
-                        *test = Some(result);
+                    if let Some(Dialog::Settings { test, models, ai, .. }) = &mut self.dialog {
+                        *test = Some(result.map(|(message, found)| {
+                            if ai.model.trim().is_empty()
+                                && let Some(first) = found.first()
+                            {
+                                ai.model = first.clone();
+                            }
+                            *models = found;
+                            message
+                        }));
                     }
                 }
                 Msg::Generated(path, result) => {
@@ -823,6 +833,15 @@ impl GitMe {
                 self.worker.spawn(move || {
                     let message = ai::commit_message(&path, &settings);
                     Msg::Generated(path, message)
+                });
+            }
+            Action::OpenSettings => {
+                self.dialog = Some(Dialog::Settings {
+                    theme: self.settings.theme,
+                    ai: self.settings.ai.clone(),
+                    show_key: false,
+                    test: None,
+                    models: Vec::new(),
                 });
             }
             Action::TestAi(settings) => {
@@ -1225,12 +1244,7 @@ impl GitMe {
         )
         .clicked()
         {
-            acts.push(Action::Dialog(Dialog::Settings {
-                theme: self.settings.theme,
-                ai: self.settings.ai.clone(),
-                show_key: false,
-                test: None,
-            }));
+            acts.push(Action::OpenSettings);
         }
         ui.separator();
         if hint(
