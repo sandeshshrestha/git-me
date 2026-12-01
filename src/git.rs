@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::graph::{Layout, Row};
 use crate::settings::Hidden;
@@ -142,8 +142,8 @@ pub fn locate(path: &Path) -> Result<(PathBuf, PathBuf), String> {
 pub struct Commit {
     pub hash: String,
     pub parents: Vec<String>,
-    pub author: String,
-    pub email: String,
+    pub author: Arc<str>,
+    pub email: Arc<str>,
     pub date: String,
     pub subject: String,
     pub body: String,
@@ -533,7 +533,17 @@ fn parse_stashes(out: &str) -> Vec<Stash> {
         .collect()
 }
 
+fn shared(names: &mut HashMap<String, Arc<str>>, name: &str) -> Arc<str> {
+    if let Some(known) = names.get(name) {
+        return known.clone();
+    }
+    let new: Arc<str> = name.into();
+    names.insert(name.to_string(), new.clone());
+    new
+}
+
 fn parse_log(out: &str) -> Vec<Commit> {
+    let mut names = HashMap::new();
     out.split('\x1e')
         .filter_map(|record| {
             let mut f = record.trim_start_matches('\n').splitn(7, '\x1f');
@@ -541,8 +551,8 @@ fn parse_log(out: &str) -> Vec<Commit> {
             Some(Commit {
                 hash,
                 parents: f.next()?.split_whitespace().map(String::from).collect(),
-                author: f.next()?.to_string(),
-                email: f.next()?.to_string(),
+                author: shared(&mut names, f.next()?),
+                email: shared(&mut names, f.next()?),
                 date: f.next()?.to_string(),
                 subject: f.next()?.to_string(),
                 body: f

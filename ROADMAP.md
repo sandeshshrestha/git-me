@@ -13,8 +13,8 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 
 ## Speed and memory
 
-- Store history compactly for very large repositories (100k+ commits): hashes as raw bytes and author
-  names stored once.
+- Store commit hashes as raw bytes instead of text, for very large histories (about 700 bytes per
+  loaded commit today).
 
 ## Features and polish
 
@@ -30,7 +30,9 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 ## Distribution
 
 - Homebrew, winget, Flathub and AUR packages for one-command installs.
-- Optional check for new versions, off by default.
+- Show "new version available" next to the version number in the status bar and Settings when a newer
+  release exists, with a link to download it. The check should be cheap (one request to GitHub's
+  latest-release endpoint at most once a day) and possible to turn off.
 
 ## Code health
 

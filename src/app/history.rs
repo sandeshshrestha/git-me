@@ -248,23 +248,23 @@ fn curve(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke) {
 fn draw_lines(painter: &Painter, rect: Rect, cols: &Columns, row: &Row) {
     let mid = rect.center().y;
     for seg in &row.segs {
-        let stroke = Stroke::new(2.0, lane_color(seg.color));
+        let stroke = Stroke::new(2.0, lane_color(usize::from(seg.color)));
         let end = if seg.lower { rect.bottom() } else { rect.top() };
         if seg.from == seg.to {
-            let x = cols.lane_x(seg.from);
+            let x = cols.lane_x(usize::from(seg.from));
             painter.line_segment([pos2(x, mid), pos2(x, end)], stroke);
         } else if seg.lower {
             curve(
                 painter,
-                pos2(cols.lane_x(seg.from), mid),
-                pos2(cols.lane_x(seg.to), end),
+                pos2(cols.lane_x(usize::from(seg.from)), mid),
+                pos2(cols.lane_x(usize::from(seg.to)), end),
                 stroke,
             );
         } else {
             curve(
                 painter,
-                pos2(cols.lane_x(seg.from), end),
-                pos2(cols.lane_x(seg.to), mid),
+                pos2(cols.lane_x(usize::from(seg.from)), end),
+                pos2(cols.lane_x(usize::from(seg.to)), mid),
                 stroke,
             );
         }
@@ -332,8 +332,8 @@ fn row_tint(painter: &Painter, rect: Rect, cols: &Columns, color: Color32, selec
 
 fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, repo: &Repo, head_row: Option<usize>) {
     let painter = ui.painter_at(rect);
-    let head_col = head_row.map_or(0, |i| repo.snap.graph[i].col);
-    let color = head_row.map_or(Color32::GRAY, |i| lane_color(repo.snap.graph[i].color));
+    let head_col = head_row.map_or(0, |i| usize::from(repo.snap.graph[i].col));
+    let color = head_row.map_or(Color32::GRAY, |i| lane_color(usize::from(repo.snap.graph[i].color)));
     let x = cols.lane_x(head_col);
     let center = pos2(x, rect.center().y);
     let selected = repo.selection == Selection::Wip;
@@ -495,8 +495,8 @@ fn commit_row(
     let row = &repo.snap.graph[index];
     let selected =
         matches!(&repo.selection, Selection::Commit(h) if *h == commit.hash) || repo.marked.contains(&commit.hash);
-    let color = lane_color(row.color);
-    let node = pos2(cols.lane_x(row.col), rect.center().y);
+    let color = lane_color(usize::from(row.color));
+    let node = pos2(cols.lane_x(usize::from(row.col)), rect.center().y);
     let painter = ui.painter_at(rect);
 
     if let Some(search) = &repo.search

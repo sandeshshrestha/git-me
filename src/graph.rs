@@ -1,16 +1,25 @@
 use crate::git::Commit;
 
 pub struct Seg {
-    pub from: usize,
-    pub to: usize,
+    pub from: u16,
+    pub to: u16,
+    pub color: u8,
     pub lower: bool,
-    pub color: usize,
 }
 
 pub struct Row {
-    pub col: usize,
-    pub color: usize,
-    pub segs: Vec<Seg>,
+    pub col: u16,
+    pub color: u8,
+    pub segs: Box<[Seg]>,
+}
+
+fn seg(from: usize, to: usize, color: usize, lower: bool) -> Seg {
+    Seg {
+        from: from as u16,
+        to: to as u16,
+        color: color as u8,
+        lower,
+    }
 }
 
 #[derive(Default)]
@@ -27,17 +36,12 @@ impl Layout {
             let hash = commit.hash.as_str();
             let expects = |lane: &Option<(String, usize)>| lane.as_ref().is_some_and(|(h, _)| h == hash);
             let found = self.lanes.iter().position(expects);
-            let mut segs = Vec::new();
+            let mut segs = Vec::with_capacity(self.lanes.len() * 2 + 2);
 
             for (i, lane) in self.lanes.iter().enumerate() {
                 if let Some((h, color)) = lane {
                     let to = if h == hash { found.unwrap_or(i) } else { i };
-                    segs.push(Seg {
-                        from: i,
-                        to,
-                        lower: false,
-                        color: *color,
-                    });
+                    segs.push(seg(i, to, *color, false));
                 }
             }
 
@@ -56,24 +60,14 @@ impl Layout {
             }
             for (i, lane) in self.lanes.iter().enumerate() {
                 if let Some((_, c)) = lane {
-                    segs.push(Seg {
-                        from: i,
-                        to: i,
-                        lower: true,
-                        color: *c,
-                    });
+                    segs.push(seg(i, i, *c, true));
                 }
             }
 
             for (n, parent) in commit.parents.iter().enumerate() {
                 if n == 0 && self.lanes[col].is_none() {
                     self.lanes[col] = Some((parent.clone(), color));
-                    segs.push(Seg {
-                        from: col,
-                        to: col,
-                        lower: true,
-                        color,
-                    });
+                    segs.push(seg(col, col, color, true));
                     continue;
                 }
                 if let Some(k) = self
@@ -82,22 +76,12 @@ impl Layout {
                     .position(|l| l.as_ref().is_some_and(|(h, _)| h == parent))
                 {
                     let c = self.lanes[k].as_ref().map_or(0, |(_, c)| *c);
-                    segs.push(Seg {
-                        from: col,
-                        to: k,
-                        lower: true,
-                        color: c,
-                    });
+                    segs.push(seg(col, k, c, true));
                     continue;
                 }
                 let k = self.free_lane();
                 self.lanes[k] = Some((parent.clone(), self.next_color));
-                segs.push(Seg {
-                    from: col,
-                    to: k,
-                    lower: true,
-                    color: self.next_color,
-                });
+                segs.push(seg(col, k, self.next_color, true));
                 self.next_color += 1;
             }
 
@@ -105,7 +89,11 @@ impl Layout {
             while self.lanes.last().is_some_and(Option::is_none) {
                 self.lanes.pop();
             }
-            rows.push(Row { col, color, segs });
+            rows.push(Row {
+                col: col as u16,
+                color: color as u8,
+                segs: segs.into_boxed_slice(),
+            });
         }
     }
 
