@@ -96,6 +96,7 @@ struct Repo {
     refs_at: HashMap<String, Vec<usize>>,
     generation: u64,
     loading: bool,
+    loaded_at: Instant,
     limit: usize,
     selection: Selection,
     detail: Option<CommitDetail>,
@@ -152,6 +153,7 @@ pub struct GitMe {
     busy_polled: Instant,
     git_version: Option<String>,
     focused: bool,
+    restoring: bool,
 }
 
 fn git_action(args: &[&str]) -> Action {
@@ -249,6 +251,7 @@ impl GitMe {
             busy_progress: None,
             busy_polled: Instant::now(),
             focused: true,
+            restoring: true,
         };
         let last = app.settings.last.clone();
         let mut tabs = app.settings.tabs.clone();
@@ -258,8 +261,16 @@ impl GitMe {
         for path in tabs.into_iter().filter(|p| p.exists()) {
             app.open(&cc.egui_ctx, path);
         }
+        app.restoring = false;
         if let Some(i) = last.and_then(|last| app.tab_paths().iter().position(|p| **p == last)) {
             app.switch_tab(&cc.egui_ctx, i);
+        }
+        if app
+            .repo
+            .as_ref()
+            .is_some_and(|r| r.dirty.swap(false, Ordering::Relaxed))
+        {
+            app.refresh();
         }
         app
     }
@@ -340,7 +351,7 @@ impl GitMe {
             self.switch_tab(ctx, i);
             return;
         }
-        let dirty = Arc::new(AtomicBool::new(false));
+        let dirty = Arc::new(AtomicBool::new(self.restoring));
         let name = root
             .file_name()
             .map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned());
@@ -360,6 +371,7 @@ impl GitMe {
             refs_at: HashMap::new(),
             generation: 0,
             loading: false,
+            loaded_at: Instant::now(),
             limit: PAGE,
             selection: Selection::Wip,
             detail: None,
@@ -377,6 +389,9 @@ impl GitMe {
             dirty,
         });
         self.error = None;
+        if self.restoring {
+            return;
+        }
         self.show_title(ctx);
         self.save_tabs();
         self.refresh();
@@ -460,6 +475,7 @@ impl GitMe {
                         continue;
                     }
                     repo.loading = false;
+                    repo.loaded_at = Instant::now();
                     match result {
                         Ok(snap) => repo.set_snapshot(snap),
                         Err(e) => self.error = Some(e),
@@ -545,7 +561,8 @@ impl GitMe {
         self.focused = focused;
         let Some(repo) = &self.repo else { return };
         let dirty = repo.dirty.load(Ordering::Relaxed);
-        if (gained_focus || dirty) && !repo.loading && self.busy.is_none() {
+        let fresh = repo.loaded_at.elapsed() < Duration::from_secs(2);
+        if ((gained_focus && !fresh) || dirty) && !repo.loading && self.busy.is_none() {
             repo.dirty.store(false, Ordering::Relaxed);
             self.refresh();
         }

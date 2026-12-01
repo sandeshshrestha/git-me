@@ -45,7 +45,8 @@ every month. GitMe is a single native binary written in Rust:
 - Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
 - Stash, apply, pop and drop
 - Clone and create repositories
-- Open several repositories side by side in tabs; GitMe reopens them next time
+- Open several repositories side by side in tabs; GitMe reopens them next time and only loads a tab
+  when you switch to it
 - Submodules in the sidebar; double-click one to open it in its own tab
 - Long rebases and cherry-picks show live progress (for example "Rebasing commit 972 of 1500")
 - When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped. Your
