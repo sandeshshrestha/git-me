@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-use crate::graph::{self, Row};
+use crate::graph::{Layout, Row};
 use crate::settings::Hidden;
 
 const DATE_FORMAT: &str = "--date=format-local:%Y-%m-%d %H:%M";
@@ -217,8 +217,67 @@ pub struct Snapshot {
     pub progress: Option<Progress>,
     pub commits: Vec<Commit>,
     pub graph: Vec<Row>,
-    pub lanes: usize,
+    pub layout: Layout,
+    pub history: History,
+}
+
+#[derive(Clone, Default)]
+pub struct History {
+    revs: Vec<String>,
+    stash_revs: Vec<String>,
+    helpers: Vec<String>,
+    pub loaded: usize,
     pub more: bool,
+}
+
+impl History {
+    pub fn page(&mut self, repo: &Path, count: usize) -> Result<Vec<Commit>, String> {
+        let mut args = vec![
+            "log".to_string(),
+            "--date-order".into(),
+            DATE_FORMAT.into(),
+            LOG_FORMAT.into(),
+            format!("-n{count}"),
+            format!("--skip={}", self.loaded),
+        ];
+        args.extend(self.revs.iter().cloned());
+        let mut commits = parse_log(&run(repo, &args)?);
+        self.loaded += commits.len();
+        self.more = commits.len() >= count;
+        for commit in commits.iter_mut().filter(|c| self.stash_revs.contains(&c.hash)) {
+            self.helpers.extend(commit.parents.drain(1..));
+        }
+        commits.retain(|c| !self.helpers.contains(&c.hash));
+        Ok(commits)
+    }
+
+    pub fn search(&self, repo: &Path, query: &str) -> HashSet<String> {
+        let mut found = HashSet::new();
+        let mut collect = |extra: &[String]| {
+            let mut args = vec!["log".to_string(), "--format=%H".into(), "-i".into(), "-F".into()];
+            args.extend(extra.iter().cloned());
+            args.extend(self.revs.iter().cloned());
+            if let Ok(out) = run(repo, &args) {
+                found.extend(out.lines().map(String::from));
+            }
+        };
+        collect(&[format!("--grep={query}")]);
+        collect(&[format!("--author={query}")]);
+        if query.chars().count() >= 3 && !query.contains(['*', '?', '[', '\\', ':']) {
+            collect(&["--".into(), format!(":(icase,glob)**/*{query}*")]);
+        }
+        if query.len() >= 4
+            && query.chars().all(|c| c.is_ascii_hexdigit())
+            && let Ok(hash) = run(
+                repo,
+                &["rev-parse", "--verify", "--quiet", &format!("{query}^{{commit}}")],
+            )
+        {
+            found.insert(hash.trim().to_string());
+        }
+        found.retain(|hash| !self.helpers.contains(hash));
+        found
+    }
 }
 
 pub struct StatusSnapshot {
@@ -257,40 +316,39 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         .map(|out| parse_stashes(&out))
         .unwrap_or_default();
 
+    let mut revs = Vec::new();
+    revs.extend(hidden.local.iter().map(|b| format!("--exclude={b}")));
+    revs.push("--branches".into());
+    revs.extend(hidden.remote.iter().map(|b| format!("--exclude={b}")));
+    revs.push("--remotes".into());
+    if !hidden.hides_tag("*") {
+        revs.extend(hidden.tags.iter().map(|t| format!("--exclude={t}")));
+        revs.push("--tags".into());
+    }
+    if head.is_some() {
+        revs.push("HEAD".into());
+    }
+    let stash_revs: Vec<String> = stashes
+        .iter()
+        .filter(|s| !hidden.hides_stash(&s.hash))
+        .map(|s| s.hash.clone())
+        .collect();
+    revs.extend(stash_revs.iter().cloned());
+    let mut history = History {
+        revs,
+        stash_revs,
+        helpers: Vec::new(),
+        loaded: 0,
+        more: false,
+    };
     let commits = if head.is_none() && refs.is_empty() {
         Vec::new()
     } else {
-        let mut args = vec![
-            "log".to_string(),
-            "--date-order".into(),
-            DATE_FORMAT.into(),
-            LOG_FORMAT.into(),
-            format!("-n{limit}"),
-        ];
-        args.extend(hidden.local.iter().map(|b| format!("--exclude={b}")));
-        args.push("--branches".into());
-        args.extend(hidden.remote.iter().map(|b| format!("--exclude={b}")));
-        args.push("--remotes".into());
-        if !hidden.hides_tag("*") {
-            args.extend(hidden.tags.iter().map(|t| format!("--exclude={t}")));
-            args.push("--tags".into());
-        }
-        if head.is_some() {
-            args.push("HEAD".into());
-        }
-        let shown: Vec<&Stash> = stashes.iter().filter(|s| !hidden.hides_stash(&s.hash)).collect();
-        args.extend(shown.iter().map(|s| s.hash.clone()));
-        let mut commits = parse_log(&run(repo, &args)?);
-        if !shown.is_empty() {
-            let mut helpers = Vec::new();
-            for commit in commits.iter_mut().filter(|c| shown.iter().any(|s| s.hash == c.hash)) {
-                helpers.extend(commit.parents.drain(1..));
-            }
-            commits.retain(|c| !helpers.contains(&c.hash));
-        }
-        commits
+        history.page(repo, limit)?
     };
-    let (graph, lanes) = graph::layout(&commits);
+    let mut layout = Layout::default();
+    let mut graph = Vec::new();
+    layout.extend(&commits, &mut graph);
     let submodules = if repo.join(".gitmodules").is_file() {
         run(
             repo,
@@ -324,10 +382,10 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         status,
         state: repo_state(git_dir),
         progress: progress(git_dir),
-        more: commits.len() >= limit,
         commits,
         graph,
-        lanes,
+        layout,
+        history,
     })
 }
 
@@ -576,24 +634,6 @@ pub fn blame(repo: &Path, rev: Option<&str>, path: &str) -> Result<Vec<BlameLine
         }
     }
     Ok(lines)
-}
-
-pub fn commits_touching(repo: &Path, name: &str, limit: usize) -> Vec<String> {
-    let pathspec = format!(":(icase,glob)**/*{name}*");
-    let count = format!("-n{limit}");
-    let args = [
-        "log",
-        "--format=%H",
-        &count,
-        "--branches",
-        "--remotes",
-        "--tags",
-        "--",
-        &pathspec,
-    ];
-    run(repo, &args)
-        .map(|out| out.lines().map(String::from).collect())
-        .unwrap_or_default()
 }
 
 fn can_reword(repo: &Path, hash: &str) -> Result<(), String> {

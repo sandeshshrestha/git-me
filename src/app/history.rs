@@ -63,16 +63,18 @@ impl Columns {
 pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Vec<Action>) {
     let wip = repo.wip_rows();
     let commits = repo.snap.commits.len();
-    let total = wip + commits + usize::from(repo.snap.more);
+    let total = wip + commits + usize::from(repo.snap.history.more);
 
     keyboard(ui, repo, acts);
     search_bar(ui, repo, acts);
 
     let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER), Sense::hover());
-    paint_header(ui, header, &Columns::new(header, repo.snap.lanes));
+    paint_header(ui, header, &Columns::new(header, repo.snap.layout.width));
 
     let mut area = egui::ScrollArea::vertical().auto_shrink(false).id_salt("history");
-    if let Some(i) = repo.scroll_to.take() {
+    if repo.scroll_to.is_some_and(|i| i >= repo.shown_rows) {
+        ui.ctx().request_repaint();
+    } else if let Some(i) = repo.scroll_to.take() {
         let top = i as f32 * ROW;
         if top < repo.scroll_y {
             area = area.vertical_scroll_offset(top);
@@ -92,7 +94,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Ve
     let output = area.show_rows(ui, ROW, total, |ui, range| {
         for i in range {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-            let cols = Columns::new(rect, view.snap.lanes);
+            let cols = Columns::new(rect, view.snap.layout.width);
             if i < wip {
                 wip_row(ui, rect, &resp, &cols, view, head_row);
                 if resp.clicked() {
@@ -100,6 +102,8 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Ve
                 }
             } else if i - wip < commits {
                 commit_row(ui, &resp, &cols, view, avatars, i - wip, acts);
+            } else if view.loading_more {
+                ui.put(rect.shrink(4.0), egui::Spinner::new());
             } else if ui
                 .put(rect.shrink(4.0), egui::Button::new("Load more commits"))
                 .clicked()
@@ -110,6 +114,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Ve
     });
     repo.scroll_y = output.state.clamped_offset().y;
     repo.view_h = output.inner_rect.height();
+    repo.shown_rows = total;
 }
 
 fn search_bar(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
@@ -136,15 +141,25 @@ fn search_bar(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
                     acts.push(Action::SearchStep(!back));
                     edit.request_focus();
                 }
-                let n = search.matches.len();
-                if !search.query.trim().is_empty() {
+                let total = search.total;
+                if search.seeking {
+                    ui.spinner();
+                    ui.weak("Loading older history…");
+                } else if !search.query.trim().is_empty() {
+                    let searching = search.typed.is_some();
                     match search.current {
-                        Some(c) => ui.label(format!("{} of {n}", c + 1)),
-                        None if n > 0 => ui.label(format!("{n} matches")),
-                        None => ui.weak("No matches in the loaded history"),
+                        Some(c) => ui.label(format!("{} of {total}", c + 1)),
+                        None if total == 1 => ui.label("1 match"),
+                        None if total > 0 => ui.label(format!("{total} matches")),
+                        None if searching => ui.weak("Searching…"),
+                        None => ui.weak("No matches"),
                     };
+                    let unloaded = total - search.matches.len();
+                    if unloaded > 0 {
+                        ui.weak(format!("({unloaded} in older history)"));
+                    }
                 }
-                ui.add_enabled_ui(n > 0, |ui| {
+                ui.add_enabled_ui(total > 0 && !search.seeking, |ui| {
                     if ui.button("Previous").on_hover_text("Shift+Enter").clicked() {
                         acts.push(Action::SearchStep(false));
                     }

@@ -139,6 +139,7 @@ struct Repo {
     anchor: Option<usize>,
     reload_diff: bool,
     marked: BTreeSet<String>,
+    loading_more: bool,
     editing: Option<(String, String)>,
     generating: bool,
     search: Option<Search>,
@@ -146,6 +147,7 @@ struct Repo {
     hidden: Hidden,
     scroll_to: Option<usize>,
     scroll_y: f32,
+    shown_rows: usize,
     view_h: f32,
     dirty: Arc<AtomicBool>,
     index_dirty: Arc<AtomicBool>,
@@ -166,8 +168,10 @@ impl Repo {
     fn find(&mut self) {
         let Some(search) = &mut self.search else { return };
         let query = search.query.trim().to_lowercase();
+        let current = search.current.map(|c| search.matches[c]);
         search.matches.clear();
         search.current = None;
+        search.total = 0;
         if query.is_empty() {
             return;
         }
@@ -177,11 +181,19 @@ impl Repo {
                 || has(&commit.subject)
                 || has(&commit.body)
                 || has(&commit.author)
-                || search.files.contains(&commit.hash)
+                || search.deep.contains(&commit.hash)
             {
                 search.matches.push(i);
             }
         }
+        let outside = search.deep.len()
+            - search
+                .matches
+                .iter()
+                .filter(|&&i| search.deep.contains(&self.snap.commits[i].hash))
+                .count();
+        search.total = search.matches.len() + outside;
+        search.current = current.and_then(|i| search.matches.iter().position(|&m| m == i));
     }
 }
 
@@ -199,10 +211,13 @@ enum FileView {
 
 struct Search {
     query: String,
-    files: HashSet<String>,
+    deep: HashSet<String>,
     matches: Vec<usize>,
+    total: usize,
     current: Option<usize>,
     focus: bool,
+    typed: Option<Instant>,
+    seeking: bool,
 }
 
 struct Palette {
@@ -497,12 +512,14 @@ impl GitMe {
             anchor: None,
             reload_diff: false,
             marked: BTreeSet::new(),
+            loading_more: false,
             editing: None,
             generating: false,
             search: None,
             file_view: None,
             scroll_to: None,
             scroll_y: 0.0,
+            shown_rows: 0,
             view_h: 0.0,
             dirty,
         });
@@ -543,7 +560,7 @@ impl GitMe {
             repo.hidden.clone(),
         );
         worker.spawn(move || {
-            let snap = git::load(&path, &git_dir, limit, &hidden);
+            let snap = git::load(&path, &git_dir, limit, &hidden).map(Box::new);
             Msg::Snapshot(path, generation, snap)
         });
     }
@@ -607,7 +624,7 @@ impl GitMe {
                     repo.loading = false;
                     repo.loaded_at = Instant::now();
                     match result {
-                        Ok(snap) => repo.set_snapshot(snap),
+                        Ok(snap) => repo.set_snapshot(*snap),
                         Err(e) => self.error = Some(e),
                     }
                     if std::mem::take(&mut repo.reload_diff) {
@@ -756,17 +773,51 @@ impl GitMe {
                         *lines = Some(result);
                     }
                 }
-                Msg::FileSearch(path, name, hits) => {
+                Msg::DeepSearch(path, query, hits) => {
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
                         && let Some(search) = &mut repo.search
-                        && search.query.trim() == name
+                        && search.query.trim() == query
                     {
-                        search.files = hits.into_iter().collect();
-                        let current = search.current.map(|c| search.matches[c]);
+                        search.deep = hits;
                         repo.find();
-                        if let Some(search) = &mut repo.search {
-                            search.current = current.and_then(|i| search.matches.iter().position(|&m| m == i));
+                    }
+                }
+                Msg::More(path, generation, result) => {
+                    let active = self.repo.as_ref().is_some_and(|r| r.path == path);
+                    let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) else {
+                        continue;
+                    };
+                    repo.loading_more = false;
+                    if generation != repo.generation {
+                        continue;
+                    }
+                    match result {
+                        Ok((commits, history)) => {
+                            let before = repo.search.as_ref().map_or(0, |s| s.matches.len());
+                            let snap = &mut repo.snap;
+                            snap.layout.extend(&commits, &mut snap.graph);
+                            snap.commits.extend(commits);
+                            snap.history = history;
+                            repo.limit = snap.history.loaded;
+                            repo.find();
+                            let more = repo.snap.history.more;
+                            if let Some(search) = &mut repo.search
+                                && search.seeking
+                            {
+                                if search.matches.len() > before {
+                                    search.seeking = false;
+                                    search.current = (before > 0).then(|| before - 1);
+                                    if active {
+                                        self.apply(ctx, Action::SearchStep(true));
+                                    }
+                                } else if more && active {
+                                    self.apply(ctx, Action::LoadMore);
+                                } else {
+                                    search.seeking = false;
+                                }
+                            }
                         }
+                        Err(e) => self.error = Some(e),
                     }
                 }
             }
@@ -774,6 +825,24 @@ impl GitMe {
         if let Some(target) = reload {
             self.apply(ctx, Action::Diff(target));
         }
+    }
+
+    fn search_history(&mut self) {
+        let Some(repo) = &mut self.repo else { return };
+        let Some(search) = &mut repo.search else { return };
+        if search.typed.is_none_or(|t| t.elapsed() < Duration::from_millis(400)) {
+            return;
+        }
+        search.typed = None;
+        let query = search.query.trim().to_string();
+        if query.chars().count() < 2 {
+            return;
+        }
+        let (path, history) = (repo.path.clone(), repo.snap.history.clone());
+        self.worker.spawn(move || {
+            let hits = history.search(&path, &query);
+            Msg::DeepSearch(path, query, hits)
+        });
     }
 
     fn auto_refresh(&mut self, ctx: &egui::Context) {
@@ -983,10 +1052,13 @@ impl GitMe {
                     repo.diff = None;
                     let search = repo.search.get_or_insert_with(|| Search {
                         query: String::new(),
-                        files: HashSet::new(),
+                        deep: HashSet::new(),
                         matches: Vec::new(),
+                        total: 0,
                         current: None,
                         focus: false,
+                        typed: None,
+                        seeking: false,
                     });
                     search.focus = true;
                 }
@@ -994,22 +1066,24 @@ impl GitMe {
             Action::SearchEdited => {
                 let Some(repo) = &mut self.repo else { return };
                 let Some(search) = &mut repo.search else { return };
-                search.files.clear();
-                let name = search.query.trim().to_string();
-                if name.chars().count() >= 3 && !name.contains(['*', '?', '[', '\\', ':']) {
-                    let (path, limit) = (repo.path.clone(), repo.limit);
-                    self.worker.spawn(move || {
-                        let hits = git::commits_touching(&path, &name, limit);
-                        Msg::FileSearch(path, name, hits)
-                    });
-                }
+                search.deep.clear();
+                search.seeking = false;
+                search.typed = Some(Instant::now());
+                ctx.request_repaint_after(Duration::from_millis(450));
                 repo.find();
                 self.apply(ctx, Action::SearchStep(true));
             }
             Action::SearchStep(forward) => {
                 let Some(repo) = &mut self.repo else { return };
+                let more = repo.snap.history.more;
                 let Some(search) = &mut repo.search else { return };
                 let n = search.matches.len();
+                let at_end = search.current.is_none_or(|c| c + 1 >= n);
+                if forward && at_end && search.total > n && more {
+                    search.seeking = true;
+                    self.apply(ctx, Action::LoadMore);
+                    return;
+                }
                 if n == 0 {
                     return;
                 }
@@ -1050,10 +1124,16 @@ impl GitMe {
                 }
             }
             Action::LoadMore => {
-                if let Some(repo) = &mut self.repo {
-                    repo.limit += PAGE;
+                let Some(repo) = &mut self.repo else { return };
+                if repo.loading_more || !repo.snap.history.more {
+                    return;
                 }
-                self.refresh();
+                repo.loading_more = true;
+                let (path, generation, mut history) = (repo.path.clone(), repo.generation, repo.snap.history.clone());
+                self.worker.spawn(move || {
+                    let page = history.page(&path, PAGE).map(|commits| (commits, history));
+                    Msg::More(path, generation, page)
+                });
             }
             Action::Refresh => self.refresh(),
             Action::OpenFile(file) => {
@@ -1431,7 +1511,7 @@ impl GitMe {
                 ui.spacing_mut().item_spacing.x = 12.0;
                 if let Some(repo) = &self.repo {
                     ui.weak(tilde(&repo.path));
-                    let more = if repo.snap.more { "+" } else { "" };
+                    let more = if repo.snap.history.more { "+" } else { "" };
                     ui.weak(format!("{}{more} commits", repo.snap.commits.len()));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1671,6 +1751,7 @@ impl eframe::App for GitMe {
         let ctx = ui.ctx().clone();
         self.receive(&ctx);
         self.auto_refresh(&ctx);
+        self.search_history();
 
         let mut acts = Vec::new();
         self.shortcuts(&ctx, &mut acts);

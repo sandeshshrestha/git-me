@@ -32,8 +32,8 @@ every month. GitMe is a single native binary written in Rust:
 
 ## Features
 
-- Search history with `Ctrl/Cmd + F` by message, author, hash or file name, with matches highlighted
-  in the graph
+- Search the whole history with `Ctrl/Cmd + F` by message, author, hash or file name, with matches
+  highlighted in the graph; stepping to a match in older history loads it automatically
 - Commit graph of all branches, remotes and tags, with colored lanes, author pictures from Gravatar
   (initials when an author has none; can be turned off in **Settings**) and branch labels
   that show whether a branch exists locally, on a remote, or both

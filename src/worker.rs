@@ -6,14 +6,19 @@ use eframe::egui;
 use crate::git::{BlameLine, CommitDetail, Diff, DiffTarget, FileCommit, Snapshot, StatusSnapshot};
 
 pub enum Msg {
-    Snapshot(PathBuf, u64, Result<Snapshot, String>),
+    Snapshot(PathBuf, u64, Result<Box<Snapshot>, String>),
     Status(PathBuf, u64, Result<StatusSnapshot, String>),
     Detail(PathBuf, String, Result<CommitDetail, String>),
     Diff(PathBuf, DiffTarget, Result<Diff, String>),
     Done(PathBuf, Result<(), String>),
     Cloned(Result<PathBuf, String>),
     Scanned(Vec<PathBuf>),
-    FileSearch(PathBuf, String, Vec<String>),
+    DeepSearch(PathBuf, String, std::collections::HashSet<String>),
+    More(
+        PathBuf,
+        u64,
+        Result<(Vec<crate::git::Commit>, crate::git::History), String>,
+    ),
     FileHistory(PathBuf, String, Result<Vec<FileCommit>, String>),
     Blame(PathBuf, String, Result<Vec<BlameLine>, String>),
     Askpass(crate::askpass::Request),
