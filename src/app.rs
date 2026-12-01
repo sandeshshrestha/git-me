@@ -244,6 +244,7 @@ pub struct GitMe {
     queue: VecDeque<(PathBuf, Vec<String>, Option<String>)>,
     busy_since: Instant,
     busy_progress: Option<git::Progress>,
+    transfer: Option<String>,
     busy_polled: Instant,
     git_version: Option<String>,
     focused: bool,
@@ -363,6 +364,7 @@ impl GitMe {
             queue: VecDeque::new(),
             busy_since: Instant::now(),
             busy_progress: None,
+            transfer: None,
             busy_polled: Instant::now(),
             focused: true,
             restoring: true,
@@ -584,9 +586,26 @@ impl GitMe {
         self.busy = Some(label.lines().next().unwrap_or_default().chars().take(80).collect());
         self.busy_since = Instant::now();
         self.busy_progress = None;
+        self.transfer = None;
+        let report = self.worker.reporter();
         self.worker.spawn(move || {
             let result = match input {
                 Some(input) => git::run_with_input(&path, &args, &input),
+                None if args.iter().take(2).eq(["fetch", "--all"]) => {
+                    git::run(&path, &["remote"]).and_then(|remotes| {
+                        for remote in remotes.lines() {
+                            let mut each = vec!["fetch", "--progress", remote];
+                            each.extend(args[2..].iter().map(String::as_str));
+                            git::run_with_progress(&path, &each, &report)?;
+                        }
+                        Ok(String::new())
+                    })
+                }
+                None if matches!(args[0].as_str(), "fetch" | "pull" | "push") => {
+                    let mut args = args;
+                    args.insert(1, "--progress".into());
+                    git::run_with_progress(&path, &args, &report)
+                }
                 None => git::run(&path, &args),
             };
             Msg::Done(path, result.map(|_| ()))
@@ -687,6 +706,7 @@ impl GitMe {
                 }
                 Msg::Done(path, result) => {
                     self.busy = None;
+                    self.transfer = None;
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
                         let committed = std::mem::take(&mut repo.committing);
                         if committed && result.is_ok() {
@@ -712,6 +732,7 @@ impl GitMe {
                 }
                 Msg::Cloned(result) => {
                     self.busy = None;
+                    self.transfer = None;
                     match result {
                         Ok(path) => self.open(ctx, path),
                         Err(e) => self.error = Some(e),
@@ -736,6 +757,11 @@ impl GitMe {
                     }
                 }
                 Msg::Avatar(email, image) => self.avatars.loaded(ctx, email, image),
+                Msg::Progress(line) => {
+                    if self.busy.is_some() {
+                        self.transfer = Some(line);
+                    }
+                }
                 Msg::RebasePlan(path, result) => {
                     if self.repo.as_ref().is_some_and(|r| r.path == path) {
                         match result {
@@ -746,6 +772,7 @@ impl GitMe {
                 }
                 Msg::Reworded(path, result) => {
                     self.busy = None;
+                    self.transfer = None;
                     let active = self.repo.as_ref().is_some_and(|r| r.path == path);
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
                         Self::load(&self.worker, repo);
@@ -1210,11 +1237,20 @@ impl GitMe {
                 self.busy = Some(format!("Cloning {url}"));
                 self.busy_since = Instant::now();
                 self.busy_progress = None;
+                self.transfer = None;
+                let report = self.worker.reporter();
                 self.worker.spawn(move || {
                     let parent = dest.parent().map(Path::to_path_buf).unwrap_or_default();
-                    let result = git::run(
+                    let result = git::run_with_progress(
                         &parent,
-                        &["clone".as_ref(), "--".as_ref(), url.as_ref(), dest.as_os_str()],
+                        &[
+                            "clone".as_ref(),
+                            "--progress".as_ref(),
+                            "--".as_ref(),
+                            url.as_ref(),
+                            dest.as_os_str(),
+                        ],
+                        report,
                     );
                     Msg::Cloned(result.map(|_| dest))
                 });
@@ -1623,6 +1659,14 @@ impl GitMe {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
+                    if let Some(line) = &self.transfer {
+                        ui.label(RichText::new(label.as_str()).strong());
+                        if let Some(done) = git::percent(line) {
+                            ui.add(egui::ProgressBar::new(done).desired_width(200.0));
+                        }
+                        ui.weak(line.strip_prefix("remote: ").unwrap_or(line));
+                        return;
+                    }
                     match progress.and_then(|p| p.step) {
                         Some((done, total)) => {
                             ui.label(RichText::new(format!("Rebasing commit {done} of {total}")).strong());

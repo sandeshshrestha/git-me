@@ -66,7 +66,8 @@ every month. GitMe is a single native binary written in Rust:
 - Submodules in the sidebar; double-click one to open it in its own tab
 - Interactive rebase: right-click a commit to reorder, squash, fix up, edit or drop the commits made
   after it, oldest first, with a warning when any of them are already pushed
-- Long rebases and cherry-picks show live progress (for example "Rebasing commit 972 of 1500")
+- Fetch, pull, push and clone show live transfer progress, and long rebases and cherry-picks show
+  which commit they are on (for example "Rebasing commit 972 of 1500")
 - When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped. Your
   side and the incoming side are highlighted in different colors; use ours, use theirs or mark a file
   resolved, then continue, skip that commit, or abort and go back to where you started

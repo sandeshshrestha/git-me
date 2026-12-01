@@ -19,7 +19,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 ## Features and polish
 
 - Drag a branch onto another branch to merge or rebase.
-- Live progress for push, pull, fetch and clone.
 - More in the Settings window: font size and zoom that persist, choice of terminal, date format, and an
   optional periodic fetch.
 - Git worktrees, and marking files stored with Git LFS.

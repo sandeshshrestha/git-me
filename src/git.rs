@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -73,6 +73,65 @@ fn run_with_env<S: AsRef<OsStr>>(dir: &Path, args: &[S], input: &str, env: &[(&s
         stdin.write_all(input.as_bytes()).map_err(|e| e.to_string())?;
     }
     finish(child.wait_with_output().map_err(|e| e.to_string())?)
+}
+
+pub fn run_with_progress<S: AsRef<OsStr>>(dir: &Path, args: &[S], report: impl Fn(&str)) -> Result<String, String> {
+    let mut child = command(dir, args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Could not run git: {e}"))?;
+    let stdout = child.stdout.take();
+    let output = std::thread::spawn(move || {
+        let mut out = String::new();
+        if let Some(mut stdout) = stdout {
+            let _ = stdout.read_to_string(&mut out);
+        }
+        out
+    });
+    let mut errors = String::new();
+    let mut line = Vec::new();
+    let mut take = |line: &mut Vec<u8>| {
+        let text = String::from_utf8_lossy(line);
+        let text = text.trim();
+        if is_progress(text) {
+            report(text);
+        } else if !text.is_empty() {
+            errors.push_str(text);
+            errors.push('\n');
+        }
+        line.clear();
+    };
+    if let Some(stderr) = child.stderr.take() {
+        for byte in std::io::BufReader::new(stderr).bytes().map_while(Result::ok) {
+            if byte == b'\r' || byte == b'\n' {
+                take(&mut line);
+            } else {
+                line.push(byte);
+            }
+        }
+    }
+    take(&mut line);
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let out = output.join().unwrap_or_default();
+    if status.success() {
+        Ok(out)
+    } else if errors.trim().is_empty() {
+        Err(out.trim().to_string())
+    } else {
+        Err(errors.trim().to_string())
+    }
+}
+
+fn is_progress(line: &str) -> bool {
+    let line = line.strip_prefix("remote: ").unwrap_or(line);
+    line.contains("% (") || line.ends_with(", done.")
+}
+
+pub fn percent(line: &str) -> Option<f32> {
+    let (before, _) = line.split_once('%')?;
+    before.rsplit(' ').next()?.parse::<f32>().ok().map(|p| p / 100.0)
 }
 
 pub fn risky_settings(repo: &Path, git_dir: &Path) -> Vec<String> {
@@ -1411,6 +1470,29 @@ mod tests {
                 .unwrap()
                 .contains("dirty.txt")
         );
+    }
+
+    #[test]
+    fn reports_clone_progress_and_keeps_errors() {
+        let source = repo("progress", "a\n");
+        let dest = source.with_file_name(format!("gitme-test-progress-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dest);
+        let url = format!("file://{}", source.display());
+        let lines = std::cell::RefCell::new(Vec::new());
+        let parent = dest.parent().unwrap();
+        run_with_progress(
+            parent,
+            &["clone".as_ref(), "--progress".as_ref(), url.as_ref(), dest.as_os_str()],
+            |line| lines.borrow_mut().push(line.to_string()),
+        )
+        .unwrap();
+        assert!(dest.join("f.txt").exists());
+        assert!(lines.borrow().iter().any(|l| percent(l).is_some()));
+        let err = run_with_progress(&dest, &["fetch", "--progress", "nowhere"], |_| {}).unwrap_err();
+        assert!(err.contains("nowhere"));
+        assert_eq!(percent("Receiving objects:  45% (450/1000), 1.20 MiB"), Some(0.45));
+        assert!(is_progress("remote: Counting objects: 100% (3/3), done."));
+        assert!(!is_progress("fatal: repository not found"));
     }
 
     #[test]
