@@ -72,11 +72,13 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Ve
     paint_header(ui, header, &Columns::new(header, repo.snap.layout.width));
 
     let mut area = egui::ScrollArea::vertical().auto_shrink(false).id_salt("history");
-    if repo.scroll_to.is_some_and(|i| i >= repo.shown_rows) {
+    if repo.scroll_to.is_some_and(|(i, _)| i >= repo.shown_rows) {
         ui.ctx().request_repaint();
-    } else if let Some(i) = repo.scroll_to.take() {
+    } else if let Some((i, center)) = repo.scroll_to.take() {
         let top = i as f32 * ROW;
-        if top < repo.scroll_y {
+        if center {
+            area = area.vertical_scroll_offset((top + ROW / 2.0 - repo.view_h / 2.0).max(0.0));
+        } else if top < repo.scroll_y {
             area = area.vertical_scroll_offset(top);
         } else if top + ROW > repo.scroll_y + repo.view_h {
             area = area.vertical_scroll_offset(top + ROW - repo.view_h);
@@ -203,7 +205,7 @@ fn keyboard(ui: &egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
         Some(c) => c.saturating_sub(1),
         None => 0,
     };
-    repo.scroll_to = Some(next);
+    repo.scroll_to = Some((next, false));
     acts.push(if next < wip {
         Action::Select(Selection::Wip)
     } else {

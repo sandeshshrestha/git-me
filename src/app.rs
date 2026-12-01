@@ -149,7 +149,7 @@ struct Repo {
     search: Option<Search>,
     file_view: Option<FileView>,
     hidden: Hidden,
-    scroll_to: Option<usize>,
+    scroll_to: Option<(usize, bool)>,
     scroll_y: f32,
     shown_rows: usize,
     view_h: f32,
@@ -944,7 +944,7 @@ impl GitMe {
                 if let Some(repo) = &mut self.repo
                     && let Some(i) = repo.snap.commits.iter().position(|c| c.hash == hash)
                 {
-                    repo.scroll_to = Some(i + repo.wip_rows());
+                    repo.scroll_to = Some((i + repo.wip_rows(), true));
                 }
                 self.select(Selection::Commit(hash));
             }
@@ -1138,7 +1138,7 @@ impl GitMe {
                 };
                 search.current = Some(next);
                 let index = search.matches[next];
-                repo.scroll_to = Some(index + repo.wip_rows());
+                repo.scroll_to = Some((index + repo.wip_rows(), true));
                 let hash = repo.snap.commits[index].hash.clone();
                 repo.marked.clear();
                 self.select(Selection::Commit(hash));
