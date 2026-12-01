@@ -153,6 +153,13 @@ Every release includes a `SHA256SUMS` file. On Linux or macOS:
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
+Releases from v0.2.0 on also carry a signed build provenance attestation, which proves a file was built
+by this repository's release workflow from a specific commit. With the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify GitMe-linux-x86_64.AppImage --repo sandeshshrestha/git-me
+```
+
 ## Usage
 
 Open a repository from the start screen, with `Ctrl/Cmd + P`, or with **Open**, **Clone** or **New** at the right
@@ -194,6 +201,8 @@ Settings and the list of recent repositories are stored in your user config fold
   external diff or filter program just by being viewed.
 - When git asks for a password or passphrase, GitMe passes your answer straight to git over a local
   connection protected by a random per-session secret, and never stores it.
+- The build workflows pin every third-party action to a full commit hash and check the SHA-256 of
+  downloaded build tools.
 - GitMe makes no network requests of its own. The only connections are the fetches, pulls, pushes and
   clones you start, made by your own git.
 - Like the git command line, git itself still honours a repository's hooks and `.git/config`. Only open

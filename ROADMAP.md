@@ -7,10 +7,9 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 
 ## Next
 
-1. **Signed, verifiable releases.** Publish build provenance attestations so anyone can verify a
-   download came from this repository's workflow, sign Windows builds through a free open-source
-   signing service to avoid SmartScreen warnings, and pin workflow actions and the AppImage tool to
-   exact versions and checksums.
+1. **Code-signed Windows builds.** Sign the `.exe` through a free open-source signing service (for
+   example SignPath) so Windows SmartScreen stops warning. This needs the maintainer to register the
+   project with the service; the release workflow already publishes build attestations.
 
 ## Security
 
