@@ -89,6 +89,7 @@ pub struct Settings {
     pub author_pictures: bool,
     pub editor: String,
     pub trust: HashMap<PathBuf, Trust>,
+    pub split_diff: bool,
 }
 
 impl Default for Settings {
@@ -103,6 +104,7 @@ impl Default for Settings {
             author_pictures: true,
             editor: "code".into(),
             trust: HashMap::new(),
+            split_diff: false,
         }
     }
 }

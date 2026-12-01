@@ -864,6 +864,7 @@ pub struct DiffLine {
     pub new: Option<u32>,
     raw: String,
     skip: usize,
+    pub changed: Option<(usize, usize)>,
 }
 
 impl DiffLine {
@@ -879,6 +880,8 @@ pub struct Diff {
     pub note: Option<String>,
     header: String,
     pub patchable: bool,
+    pub combined: bool,
+    pub rows: Vec<(Option<usize>, Option<usize>)>,
 }
 
 impl Diff {
@@ -889,6 +892,7 @@ impl Diff {
             new,
             raw: raw.to_string(),
             skip,
+            changed: None,
         };
         let width = line.text().chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
         self.width = self.width.max(width);
@@ -979,6 +983,7 @@ fn untracked(path: &Path) -> Diff {
             for (i, line) in String::from_utf8_lossy(&bytes).lines().enumerate() {
                 diff.push(LineKind::Add, None, Some(i as u32 + 1), &format!("+{line}"), 1);
             }
+            pair_lines(&mut diff);
         }
     }
     diff
@@ -1073,7 +1078,64 @@ fn parse_diff(text: &str) -> Diff {
     if diff.lines.is_empty() && diff.note.is_none() {
         diff.note = Some("No content changes".into());
     }
+    diff.combined = combined;
+    if !combined {
+        pair_lines(&mut diff);
+    }
     diff
+}
+
+fn pair_lines(diff: &mut Diff) {
+    let lines = &mut diff.lines;
+    let mut i = 0;
+    while i < lines.len() {
+        if lines[i].kind != LineKind::Del {
+            let only_new = lines[i].kind == LineKind::Add;
+            diff.rows
+                .push(if only_new { (None, Some(i)) } else { (Some(i), Some(i)) });
+            i += 1;
+            continue;
+        }
+        let dels = i;
+        while i < lines.len() && lines[i].kind == LineKind::Del {
+            i += 1;
+        }
+        let adds = i;
+        while i < lines.len() && lines[i].kind == LineKind::Add {
+            i += 1;
+        }
+        let (removed, added) = (adds - dels, i - adds);
+        for k in 0..removed.max(added) {
+            let left = (k < removed).then_some(dels + k);
+            let right = (k < added).then_some(adds + k);
+            if let (Some(old), Some(new)) = (left, right) {
+                mark_change(lines, old, new);
+            }
+            diff.rows.push((left, right));
+        }
+    }
+}
+
+fn mark_change(lines: &mut [DiffLine], old: usize, new: usize) {
+    let a: Vec<char> = lines[old].text().chars().collect();
+    let b: Vec<char> = lines[new].text().chars().collect();
+    if a.len() > 2000 || b.len() > 2000 {
+        return;
+    }
+    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let room = a.len().min(b.len()) - prefix;
+    let suffix = a
+        .iter()
+        .rev()
+        .zip(b.iter().rev())
+        .take(room)
+        .take_while(|(x, y)| x == y)
+        .count();
+    if prefix + suffix == 0 {
+        return;
+    }
+    lines[old].changed = Some((prefix, a.len() - suffix));
+    lines[new].changed = Some((prefix, b.len() - suffix));
 }
 
 fn hunk_start(line: &str) -> (u32, u32) {
@@ -1140,6 +1202,23 @@ mod tests {
         apply(&dir, STAGE, diff.patch(|i| i == x, false).unwrap());
         assert_eq!(run(&dir, &["show", ":f.txt"]).unwrap(), "a\nx\nb\nc\n");
         assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), "a\nx\nb\ny\nc\n");
+    }
+
+    #[test]
+    fn pairs_changed_lines_side_by_side() {
+        let dir = repo("pairs", "keep\nshow date\ngone\n");
+        std::fs::write(dir.join("f.txt"), "keep\nshow the date\nextra\nmore\n").unwrap();
+        let diff = diff(&dir, &DiffTarget::Unstaged(file('M'))).unwrap();
+        let old = pick(&diff, "show date");
+        let new = pick(&diff, "show the date");
+        assert_eq!(diff.lines[old].changed, Some((5, 5)));
+        assert_eq!(diff.lines[new].changed, Some((5, 9)));
+        let gone = pick(&diff, "gone");
+        let extra = pick(&diff, "extra");
+        let more = pick(&diff, "more");
+        assert!(diff.rows.contains(&(Some(old), Some(new))));
+        assert!(diff.rows.contains(&(Some(gone), Some(extra))));
+        assert!(diff.rows.contains(&(None, Some(more))));
     }
 
     #[test]

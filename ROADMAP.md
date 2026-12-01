@@ -21,7 +21,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 - Interactive rebase: reorder, squash, edit and drop commits from a list.
 - Drag a branch onto another branch to merge or rebase.
 - Live progress for push, pull, fetch and clone.
-- Side-by-side diffs and word-level change highlighting.
 - More in the Settings window: font size and zoom that persist, choice of terminal, date format, and an
   optional periodic fetch.
 - Git worktrees, and marking files stored with Git LFS.

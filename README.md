@@ -49,7 +49,8 @@ every month. GitMe is a single native binary written in Rust:
 - Optional AI commit messages from the staged diff, with any OpenAI-compatible API (OpenAI, Ollama,
   Open WebUI and others). Enter the endpoint URL and API key under **Settings**; the model is optional
   and **Test connection** lists the ones your endpoint offers
-- Colored diffs with line numbers for commits, staged and unstaged changes
+- Colored diffs with line numbers for commits, staged and unstaged changes, unified or side by side,
+  with the changed words inside each edited line highlighted
 - Fetch, pull and push (sets the upstream for new branches automatically). When git needs a username,
   password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still
   works as usual
@@ -181,6 +182,7 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 - **Click the WIP row** at the top of the graph to stage changes and commit.
 - **In a diff**, use **Stage hunk** on any hunk, or click lines (Shift-click for a range) and stage,
   unstage or discard just those lines.
+- **Split** / **Unified** in the diff header switches between side-by-side and single-column diffs.
 - **Double-click** a branch in the sidebar to check it out.
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
   revert them together.

@@ -65,6 +65,7 @@ enum Action {
     SetMarks(BTreeSet<String>),
     OpenSearch,
     Generate,
+    SetSplit(bool),
     Undo,
     SetGravatar(bool),
     Reword(String, String),
@@ -1032,6 +1033,10 @@ impl GitMe {
                 self.avatars.enabled = on;
                 self.settings.save();
             }
+            Action::SetSplit(split) => {
+                self.settings.split_diff = split;
+                self.settings.save();
+            }
             Action::Undo => {
                 let Some(repo) = &self.repo else { return };
                 let Some(undo) = repo.snap.undo.as_ref().filter(|u| u.blocked.is_none()) else {
@@ -1802,6 +1807,7 @@ impl eframe::App for GitMe {
 
         let busy = self.busy.is_some();
         let ai_ready = self.settings.ai.configured();
+        let split = self.settings.split_diff;
         if let Some(repo) = &mut self.repo {
             Self::state_banner(ui, &repo.snap, &mut acts);
             egui::Panel::left("sidebar")
@@ -1819,7 +1825,7 @@ impl eframe::App for GitMe {
                 .frame(egui::Frame::central_panel(ui.style()).inner_margin(0))
                 .show(ui, |ui| {
                     if repo.diff.is_some() {
-                        diff_view::show(ui, repo, &mut acts);
+                        diff_view::show(ui, repo, split, &mut acts);
                     } else if repo.file_view.is_some() {
                         file_view::show(ui, repo, &mut acts);
                     } else {

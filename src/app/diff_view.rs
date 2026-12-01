@@ -5,7 +5,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, v
 
 use super::details::status_color;
 use super::{Action, Dialog, Repo, git_action};
-use crate::git::{Diff, DiffTarget, LineKind, RepoState};
+use crate::git::{Diff, DiffLine, DiffTarget, LineKind, RepoState};
 
 const LINE: f32 = 18.0;
 const STAGE: &[&str] = &["apply", "--cached", "--recount", "--whitespace=nowarn", "-"];
@@ -45,7 +45,7 @@ fn plural(n: usize) -> &'static str {
     if n == 1 { "line" } else { "lines" }
 }
 
-pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
+pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Action>) {
     let Repo {
         diff: open,
         picked,
@@ -82,6 +82,18 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("Close").on_hover_text("Esc").clicked() {
                         acts.push(Action::CloseDiff);
+                    }
+                    let can_split = matches!(diff, Some(Ok(d)) if !d.combined);
+                    if can_split {
+                        let label = if split { "Unified" } else { "Split" };
+                        let tip = if split {
+                            "Show changes in one column"
+                        } else {
+                            "Show old and new side by side"
+                        };
+                        if ui.button(label).on_hover_text(tip).clicked() {
+                            acts.push(Action::SetSplit(!split));
+                        }
                     }
                     if let (Some(Ok(diff)), false) = (diff, picked.is_empty()) {
                         let n = picked.len();
@@ -168,14 +180,166 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
         Some(Err(e)) => {
             ui.colored_label(ui.visuals().error_fg_color, e);
         }
-        Some(Ok(diff)) => body(ui, diff, mode, picked, anchor, acts),
+        Some(Ok(diff)) => body(ui, diff, mode, split, picked, anchor, acts),
     }
+}
+
+struct Colors {
+    add: Color32,
+    del: Color32,
+    hunk: Color32,
+    hunk_fg: Color32,
+    ours: Color32,
+    theirs: Color32,
+    marker: Color32,
+    marker_fg: Color32,
+    strong_add: Color32,
+    strong_del: Color32,
+    text: Color32,
+    weak: Color32,
+    empty: Color32,
+}
+
+impl Colors {
+    fn new(ui: &egui::Ui) -> Self {
+        let dark = ui.visuals().dark_mode;
+        let pick = |dark_color: Color32, light: Color32| if dark { dark_color } else { light };
+        Self {
+            add: pick(
+                Color32::from_rgba_unmultiplied(46, 160, 67, 40),
+                Color32::from_rgb(220, 245, 220),
+            ),
+            del: pick(
+                Color32::from_rgba_unmultiplied(248, 81, 73, 40),
+                Color32::from_rgb(252, 225, 225),
+            ),
+            hunk: pick(
+                Color32::from_rgba_unmultiplied(106, 169, 240, 18),
+                Color32::from_rgb(232, 240, 252),
+            ),
+            hunk_fg: Color32::from_rgb(106, 169, 240),
+            ours: Color32::from_rgb(94, 174, 255).gamma_multiply(if dark { 0.16 } else { 0.22 }),
+            theirs: Color32::from_rgb(166, 128, 255).gamma_multiply(if dark { 0.16 } else { 0.22 }),
+            marker: Color32::from_rgb(255, 159, 67).gamma_multiply(if dark { 0.14 } else { 0.25 }),
+            marker_fg: pick(Color32::from_rgb(255, 190, 120), Color32::from_rgb(160, 80, 0)),
+            strong_add: Color32::from_rgb(46, 160, 67),
+            strong_del: Color32::from_rgb(248, 81, 73),
+            text: ui.visuals().text_color(),
+            weak: ui.visuals().weak_text_color(),
+            empty: ui.visuals().faint_bg_color,
+        }
+    }
+
+    fn style(&self, kind: LineKind) -> (Option<Color32>, &'static str, Color32) {
+        match kind {
+            LineKind::Add => (Some(self.add), "+", self.text),
+            LineKind::Del => (Some(self.del), "-", self.text),
+            LineKind::Hunk => (Some(self.hunk), "", self.hunk_fg),
+            LineKind::Note => (None, "", self.weak),
+            LineKind::Context => (None, "", self.text),
+            LineKind::Ours => (Some(self.ours), "", self.text),
+            LineKind::Theirs => (Some(self.theirs), "", self.text),
+            LineKind::Marker => (Some(self.marker), "", self.marker_fg),
+        }
+    }
+
+    fn accent(&self, kind: LineKind) -> Color32 {
+        if kind == LineKind::Add {
+            self.strong_add
+        } else {
+            self.strong_del
+        }
+    }
+}
+
+fn expand(text: &str) -> Cow<'_, str> {
+    if text.contains('\t') {
+        text.replace('\t', "    ").into()
+    } else {
+        text.into()
+    }
+}
+
+fn draw_text(painter: &egui::Painter, x: f32, cy: f32, line: &DiffLine, font: &FontId, color: Color32, emph: Color32) {
+    let text = line.text();
+    let Some((start, end)) = line.changed else {
+        painter.text(pos2(x, cy), Align2::LEFT_CENTER, expand(text), font.clone(), color);
+        return;
+    };
+    let chars: Vec<char> = text.chars().collect();
+    let parts = [(0, start, false), (start, end, true), (end, chars.len(), false)];
+    let mut x = x;
+    for (from, to, strong) in parts {
+        let part: String = chars[from..to].iter().collect();
+        let galley = painter.layout_no_wrap(expand(&part).into_owned(), font.clone(), color);
+        let size = galley.size();
+        if strong && size.x > 0.0 {
+            let area = Rect::from_min_size(pos2(x, cy - LINE / 2.0 + 1.0), vec2(size.x, LINE - 2.0));
+            painter.rect_filled(area, 2.0, emph);
+        }
+        painter.galley(pos2(x, cy - size.y / 2.0), galley, color);
+        x += size.x;
+    }
+}
+
+fn pick_line(ui: &egui::Ui, diff: &Diff, i: usize, picked: &mut BTreeSet<usize>, anchor: &mut Option<usize>) {
+    let shift = ui.input(|input| input.modifiers.shift);
+    match *anchor {
+        Some(start) if shift => {
+            let (a, b) = (start.min(i), start.max(i));
+            picked.extend((a..=b).filter(|&j| matches!(diff.lines[j].kind, LineKind::Add | LineKind::Del)));
+        }
+        _ => {
+            if !picked.remove(&i) {
+                picked.insert(i);
+            }
+        }
+    }
+    *anchor = Some(i);
+}
+
+fn hunk_buttons(ui: &mut egui::Ui, rect: Rect, diff: &Diff, i: usize, mode: Mode, acts: &mut Vec<Action>) {
+    if mode == Mode::ReadOnly {
+        return;
+    }
+    let end = diff.lines[i + 1..]
+        .iter()
+        .position(|l| l.kind == LineKind::Hunk)
+        .map_or(diff.lines.len(), |p| i + 1 + p);
+    let hunk: BTreeSet<usize> = (i + 1..end).collect();
+    let mut right = ui.clip_rect().right() - 6.0;
+    let mut button = |ui: &mut egui::Ui, label: &str| {
+        let area = Rect::from_min_max(pos2(right - 96.0, rect.top() + 1.0), pos2(right, rect.bottom() - 1.0));
+        right -= 102.0;
+        ui.put(area, egui::Button::new(RichText::new(label).size(11.5)))
+            .clicked()
+    };
+    let label = if mode == Mode::Unstage {
+        "Unstage hunk"
+    } else {
+        "Stage hunk"
+    };
+    if button(ui, label) {
+        acts.extend(patch_action(diff, &hunk, mode, false));
+    }
+    if mode == Mode::Stage && button(ui, "Discard hunk") {
+        acts.extend(patch_action(diff, &hunk, mode, true));
+    }
+}
+
+fn char_width(ui: &egui::Ui, font: &FontId) -> f32 {
+    ui.painter()
+        .layout_no_wrap("0000000000".into(), font.clone(), Color32::WHITE)
+        .size()
+        .x
+        / 10.0
 }
 
 fn body(
     ui: &mut egui::Ui,
     diff: &Diff,
     mode: Mode,
+    split: bool,
     picked: &mut BTreeSet<usize>,
     anchor: &mut Option<usize>,
     acts: &mut Vec<Action>,
@@ -187,45 +351,15 @@ fn body(
         ui.vertical_centered(|ui| ui.weak(note));
         return;
     }
+    if split && !diff.combined {
+        body_split(ui, diff, mode, picked, anchor, acts);
+        return;
+    }
     let font = FontId::monospace(12.5);
-    let char_w = ui
-        .painter()
-        .layout_no_wrap("0000000000".into(), font.clone(), Color32::WHITE)
-        .size()
-        .x
-        / 10.0;
+    let char_w = char_width(ui, &font);
     let gutter = char_w * 12.0 + 24.0;
     let width = (gutter + (diff.width as f32 + 2.0) * char_w).max(ui.available_width());
-
-    let dark = ui.visuals().dark_mode;
-    let add_bg = if dark {
-        Color32::from_rgba_unmultiplied(46, 160, 67, 40)
-    } else {
-        Color32::from_rgb(220, 245, 220)
-    };
-    let del_bg = if dark {
-        Color32::from_rgba_unmultiplied(248, 81, 73, 40)
-    } else {
-        Color32::from_rgb(252, 225, 225)
-    };
-    let hunk_bg = if dark {
-        Color32::from_rgba_unmultiplied(106, 169, 240, 18)
-    } else {
-        Color32::from_rgb(232, 240, 252)
-    };
-    let hunk_fg = Color32::from_rgb(106, 169, 240);
-    let ours_bg = Color32::from_rgb(94, 174, 255).gamma_multiply(if dark { 0.16 } else { 0.22 });
-    let theirs_bg = Color32::from_rgb(166, 128, 255).gamma_multiply(if dark { 0.16 } else { 0.22 });
-    let marker_bg = Color32::from_rgb(255, 159, 67).gamma_multiply(if dark { 0.14 } else { 0.25 });
-    let marker_fg = if dark {
-        Color32::from_rgb(255, 190, 120)
-    } else {
-        Color32::from_rgb(160, 80, 0)
-    };
-    let picked_add = Color32::from_rgb(46, 160, 67);
-    let picked_del = Color32::from_rgb(248, 81, 73);
-    let text = ui.visuals().text_color();
-    let weak = ui.visuals().weak_text_color();
+    let colors = Colors::new(ui);
 
     ui.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::both()
@@ -239,67 +373,51 @@ fn body(
                 let (rect, resp) = ui.allocate_exact_size(vec2(width, LINE), sense);
                 let is_picked = picked.contains(&i);
                 let painter = ui.painter_at(rect);
-                let (bg, sign, color) = match line.kind {
-                    LineKind::Add => (Some(add_bg), "+", text),
-                    LineKind::Del => (Some(del_bg), "-", text),
-                    LineKind::Hunk => (Some(hunk_bg), "", hunk_fg),
-                    LineKind::Note => (None, "", weak),
-                    LineKind::Context => (None, "", text),
-                    LineKind::Ours => (Some(ours_bg), "", text),
-                    LineKind::Theirs => (Some(theirs_bg), "", text),
-                    LineKind::Marker => (Some(marker_bg), "", marker_fg),
-                };
+                let (bg, sign, color) = colors.style(line.kind);
                 if let Some(bg) = bg {
                     painter.rect_filled(rect, 0.0, bg);
                 }
                 if is_picked || (selectable && resp.hovered()) {
-                    let accent = if line.kind == LineKind::Add {
-                        picked_add
-                    } else {
-                        picked_del
-                    };
-                    let alpha = if is_picked { 0.35 } else { 0.12 };
-                    painter.rect_filled(rect, 0.0, accent.gamma_multiply(alpha));
+                    let accent = colors.accent(line.kind);
+                    painter.rect_filled(rect, 0.0, accent.gamma_multiply(if is_picked { 0.35 } else { 0.12 }));
                     if is_picked {
                         painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, LINE)), 0.0, accent);
                     }
                 }
                 let cy = rect.center().y;
                 let number = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
+                let left = rect.left();
                 painter.text(
-                    pos2(rect.left() + char_w * 5.0, cy),
+                    pos2(left + char_w * 5.0, cy),
                     Align2::RIGHT_CENTER,
                     number(line.old),
                     font.clone(),
-                    weak,
+                    colors.weak,
                 );
                 painter.text(
-                    pos2(rect.left() + char_w * 11.0, cy),
+                    pos2(left + char_w * 11.0, cy),
                     Align2::RIGHT_CENTER,
                     number(line.new),
                     font.clone(),
-                    weak,
+                    colors.weak,
                 );
                 painter.text(
-                    pos2(rect.left() + char_w * 12.0 + 6.0, cy),
+                    pos2(left + char_w * 12.0 + 6.0, cy),
                     Align2::LEFT_CENTER,
                     sign,
                     font.clone(),
-                    weak,
+                    colors.weak,
                 );
-                let content = line.text();
-                let content: Cow<str> = if content.contains('\t') {
-                    content.replace('\t', "    ").into()
-                } else {
-                    content.into()
-                };
-                let text_rect = Rect::from_min_max(pos2(rect.left() + gutter, rect.top()), rect.max);
-                painter.with_clip_rect(text_rect).text(
-                    pos2(text_rect.left(), cy),
-                    Align2::LEFT_CENTER,
-                    content,
-                    font.clone(),
+                let text_area = Rect::from_min_max(pos2(left + gutter, rect.top()), rect.max);
+                let emph = colors.accent(line.kind).gamma_multiply(0.35);
+                draw_text(
+                    &painter.with_clip_rect(text_area),
+                    text_area.left(),
+                    cy,
+                    line,
+                    &font,
                     color,
+                    emph,
                 );
 
                 let resp = if selectable {
@@ -308,49 +426,110 @@ fn body(
                     resp
                 };
                 if selectable && resp.clicked() {
-                    let shift = ui.input(|input| input.modifiers.shift);
-                    match *anchor {
-                        Some(start) if shift => {
-                            let (a, b) = (start.min(i), start.max(i));
-                            picked.extend(
-                                (a..=b).filter(|&j| matches!(diff.lines[j].kind, LineKind::Add | LineKind::Del)),
-                            );
-                        }
-                        _ => {
-                            if !picked.remove(&i) {
-                                picked.insert(i);
-                            }
-                        }
-                    }
-                    *anchor = Some(i);
+                    pick_line(ui, diff, i, picked, anchor);
                 }
+                if line.kind == LineKind::Hunk {
+                    hunk_buttons(ui, rect, diff, i, mode, acts);
+                }
+            }
+        });
+}
 
-                if line.kind == LineKind::Hunk && mode != Mode::ReadOnly {
-                    let end = diff.lines[i + 1..]
-                        .iter()
-                        .position(|l| l.kind == LineKind::Hunk)
-                        .map_or(diff.lines.len(), |p| i + 1 + p);
-                    let hunk: BTreeSet<usize> = (i + 1..end).collect();
-                    let mut right = ui.clip_rect().right() - 6.0;
-                    let mut button = |ui: &mut egui::Ui, label: &str| {
-                        let rect =
-                            Rect::from_min_max(pos2(right - 96.0, rect.top() + 1.0), pos2(right, rect.bottom() - 1.0));
-                        right -= 102.0;
-                        ui.put(rect, egui::Button::new(RichText::new(label).size(11.5)))
-                            .clicked()
+fn body_split(
+    ui: &mut egui::Ui,
+    diff: &Diff,
+    mode: Mode,
+    picked: &mut BTreeSet<usize>,
+    anchor: &mut Option<usize>,
+    acts: &mut Vec<Action>,
+) {
+    let font = FontId::monospace(12.5);
+    let char_w = char_width(ui, &font);
+    let gutter = char_w * 6.0 + 18.0;
+    let half = (ui.available_width() / 2.0).floor();
+    let colors = Colors::new(ui);
+
+    ui.spacing_mut().item_spacing.y = 0.0;
+    egui::ScrollArea::both()
+        .auto_shrink(false)
+        .id_salt("diff-split")
+        .scroll([false, true])
+        .show_rows(ui, LINE, diff.rows.len(), |ui, range| {
+            for row in range {
+                let (left, right) = diff.rows[row];
+                let (rect, _) = ui.allocate_exact_size(vec2(half * 2.0, LINE), Sense::hover());
+                let painter = ui.painter_at(rect);
+                let cy = rect.center().y;
+                if let (Some(l), Some(r)) = (left, right)
+                    && l == r
+                    && diff.lines[l].kind == LineKind::Hunk
+                {
+                    let (bg, _, color) = colors.style(LineKind::Hunk);
+                    painter.rect_filled(rect, 0.0, bg.unwrap_or_default());
+                    painter.text(
+                        pos2(rect.left() + 8.0, cy),
+                        Align2::LEFT_CENTER,
+                        diff.lines[l].text(),
+                        font.clone(),
+                        color,
+                    );
+                    hunk_buttons(ui, rect, diff, l, mode, acts);
+                    continue;
+                }
+                for (side, index) in [(0, left), (1, right)] {
+                    let cell =
+                        Rect::from_min_size(pos2(rect.left() + half * side as f32, rect.top()), vec2(half, LINE));
+                    let cell_painter = painter.with_clip_rect(cell);
+                    let Some(i) = index else {
+                        cell_painter.rect_filled(cell, 0.0, colors.empty);
+                        continue;
                     };
-                    let label = if mode == Mode::Unstage {
-                        "Unstage hunk"
-                    } else {
-                        "Stage hunk"
-                    };
-                    if button(ui, label) {
-                        acts.extend(patch_action(diff, &hunk, mode, false));
+                    let line = &diff.lines[i];
+                    let selectable = mode != Mode::ReadOnly && matches!(line.kind, LineKind::Add | LineKind::Del);
+                    let sense = if selectable { Sense::click() } else { Sense::hover() };
+                    let resp = ui.interact(cell, ui.scope_id().with(("split", row, side)), sense);
+                    let (bg, _, color) = colors.style(line.kind);
+                    if let Some(bg) = bg {
+                        cell_painter.rect_filled(cell, 0.0, bg);
                     }
-                    if mode == Mode::Stage && button(ui, "Discard hunk") {
-                        acts.extend(patch_action(diff, &hunk, mode, true));
+                    let is_picked = picked.contains(&i);
+                    if is_picked || (selectable && resp.hovered()) {
+                        let accent = colors.accent(line.kind);
+                        cell_painter.rect_filled(cell, 0.0, accent.gamma_multiply(if is_picked { 0.35 } else { 0.12 }));
+                        if is_picked {
+                            cell_painter.rect_filled(Rect::from_min_size(cell.min, vec2(3.0, LINE)), 0.0, accent);
+                        }
+                    }
+                    let number = if side == 0 { line.old } else { line.new };
+                    cell_painter.text(
+                        pos2(cell.left() + char_w * 5.0, cy),
+                        Align2::RIGHT_CENTER,
+                        number.map(|n| n.to_string()).unwrap_or_default(),
+                        font.clone(),
+                        colors.weak,
+                    );
+                    let text_area = Rect::from_min_max(pos2(cell.left() + gutter, cell.top()), cell.max);
+                    let emph = colors.accent(line.kind).gamma_multiply(0.35);
+                    draw_text(
+                        &cell_painter.with_clip_rect(text_area),
+                        text_area.left(),
+                        cy,
+                        line,
+                        &font,
+                        color,
+                        emph,
+                    );
+                    if selectable && resp.clicked() {
+                        pick_line(ui, diff, i, picked, anchor);
                     }
                 }
+                painter.line_segment(
+                    [
+                        pos2(rect.left() + half, rect.top()),
+                        pos2(rect.left() + half, rect.bottom()),
+                    ],
+                    egui::Stroke::new(1.0, colors.empty),
+                );
             }
         });
 }
