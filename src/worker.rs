@@ -28,6 +28,7 @@ pub enum Msg {
     RebasePlan(PathBuf, Result<crate::git::RebasePlan, String>),
     Avatar(String, Option<egui::ColorImage>),
     Progress(Option<PathBuf>, String),
+    Fetched(PathBuf),
 }
 
 pub struct Worker {

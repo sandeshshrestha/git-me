@@ -171,6 +171,18 @@ pub fn percent(line: &str) -> Option<f32> {
     before.rsplit(' ').next()?.parse::<f32>().ok().map(|p| p / 100.0)
 }
 
+pub fn fetch_quietly(repo: &Path) -> Result<(), String> {
+    let out = command(repo, &["fetch", "--all", "--prune", "--quiet"])
+        .env("GIT_ASKPASS", "")
+        .env("SSH_ASKPASS", "")
+        .env("SSH_ASKPASS_REQUIRE", "never")
+        .env("GCM_INTERACTIVE", "never")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("Could not run git: {e}"))?;
+    finish(out).map(|_| ())
+}
+
 pub fn risky_settings(repo: &Path, git_dir: &Path) -> Vec<String> {
     let pattern = r"^(core\.fsmonitor|core\.hookspath|filter\..*\.(clean|smudge|process))$";
     let mut found = Vec::new();

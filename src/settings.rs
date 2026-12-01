@@ -101,6 +101,7 @@ pub struct Settings {
     pub columns: GraphColumns,
     pub zoom: f32,
     pub terminal: String,
+    pub fetch_minutes: u64,
 }
 
 impl Default for Settings {
@@ -119,6 +120,7 @@ impl Default for Settings {
             columns: GraphColumns::default(),
             zoom: 1.0,
             terminal: String::new(),
+            fetch_minutes: 5,
         }
     }
 }

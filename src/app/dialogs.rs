@@ -228,6 +228,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 gravatar,
                 editor,
                 terminal,
+                fetch_minutes,
                 columns,
             } => {
                 ui.set_width(560.0);
@@ -344,6 +345,30 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                      {examples}. Leave it empty to use the system's terminal.",
                     if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
                 ));
+                ui.add_space(14.0);
+                ui.label(RichText::new("Fetch automatically").strong());
+                let every = |minutes: u64| match minutes {
+                    0 => "Off".to_string(),
+                    60 => "Every hour".to_string(),
+                    m => format!("Every {m} minutes"),
+                };
+                egui::ComboBox::from_id_salt("fetch")
+                    .selected_text(every(*fetch_minutes))
+                    .width(160.0)
+                    .show_ui(ui, |ui| {
+                        for minutes in [0, 5, 15, 30, 60] {
+                            if ui.selectable_label(*fetch_minutes == minutes, every(minutes)).clicked()
+                                && *fetch_minutes != minutes
+                            {
+                                *fetch_minutes = minutes;
+                                acts.push(Action::SetFetch(minutes));
+                            }
+                        }
+                    });
+                ui.weak(
+                    "Fetches the open repository in the background when you open it and then on this schedule. \
+                     Remotes that would ask for a password are skipped.",
+                );
                 ui.add_space(14.0);
                 ui.label(RichText::new("Author pictures").strong());
                 if ui.checkbox(gravatar, "Show author pictures from Gravatar").changed() {

@@ -77,7 +77,8 @@ every month. GitMe is a single native binary written in Rust:
 - Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or your editor (`Ctrl+O`; VS Code by default). Both
   can be changed in **Settings**; **Open file** on a changed file opens it in the same editor
-- Refreshes automatically when the repository changes
+- Refreshes automatically when the repository changes, and fetches the open repository in the background
+  every 5 minutes (change or turn it off in **Settings**; remotes that need a password are skipped)
 - Light and dark themes, or follow the system
 
 ![Diff view](docs/screenshot-diff.png)

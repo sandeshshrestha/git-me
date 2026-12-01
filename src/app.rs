@@ -61,6 +61,7 @@ enum Action {
     CheckGit,
     SetEditor(String),
     SetTerminal(String),
+    SetFetch(u64),
     Palette,
     Theme(Theme),
     SetMarks(BTreeSet<Oid>),
@@ -100,6 +101,7 @@ enum Dialog {
         gravatar: bool,
         editor: String,
         terminal: String,
+        fetch_minutes: u64,
         columns: GraphColumns,
         test: Option<Result<String, String>>,
         models: Vec<String>,
@@ -159,6 +161,8 @@ struct Repo {
     shown_rows: usize,
     view_h: f32,
     busy: Option<Busy>,
+    fetched: Option<Instant>,
+    fetching: bool,
     queue: VecDeque<(Vec<String>, Option<String>)>,
     dirty: Arc<AtomicBool>,
     index_dirty: Arc<AtomicBool>,
@@ -546,6 +550,8 @@ impl GitMe {
             shown_rows: 0,
             view_h: 0.0,
             busy: None,
+            fetched: None,
+            fetching: false,
             queue: VecDeque::new(),
             dirty,
         });
@@ -756,6 +762,11 @@ impl GitMe {
                         Err(e) => self.error = Some(e),
                     }
                 }
+                Msg::Fetched(path) => {
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
+                        repo.fetching = false;
+                    }
+                }
                 Msg::Scanned(found) => {
                     self.scanning = false;
                     self.found = Some(found);
@@ -925,6 +936,29 @@ impl GitMe {
         } else if repo.index_dirty.swap(false, Ordering::Relaxed) || (gained_focus && !fresh) {
             self.refresh_status();
         }
+    }
+
+    fn periodic_fetch(&mut self, ctx: &egui::Context) {
+        let every = Duration::from_secs(60 * self.settings.fetch_minutes);
+        let Some(repo) = self
+            .repo
+            .as_mut()
+            .filter(|r| !every.is_zero() && !r.snap.remotes.is_empty())
+        else {
+            return;
+        };
+        let since = repo.fetched.map_or(every, |t| t.elapsed());
+        if since < every || repo.fetching || repo.busy.is_some() {
+            ctx.request_repaint_after(every.saturating_sub(since).max(Duration::from_secs(1)));
+            return;
+        }
+        repo.fetching = true;
+        repo.fetched = Some(Instant::now());
+        let path = repo.path.clone();
+        self.worker.spawn(move || {
+            let _ = git::fetch_quietly(&path);
+            Msg::Fetched(path)
+        });
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context, acts: &mut Vec<Action>) {
@@ -1132,6 +1166,7 @@ impl GitMe {
                     gravatar: self.settings.author_pictures,
                     editor: self.settings.editor.clone(),
                     terminal: self.settings.terminal.clone(),
+                    fetch_minutes: self.settings.fetch_minutes,
                     columns: self.settings.columns,
                     test: None,
                     models: Vec::new(),
@@ -1286,6 +1321,10 @@ impl GitMe {
                 {
                     self.error = Some(e);
                 }
+            }
+            Action::SetFetch(minutes) => {
+                self.settings.fetch_minutes = minutes;
+                self.settings.save();
             }
             Action::SetTerminal(terminal) => {
                 let terminal = terminal.trim().to_string();
@@ -1904,6 +1943,7 @@ impl eframe::App for GitMe {
         }
         self.receive(&ctx);
         self.auto_refresh(&ctx);
+        self.periodic_fetch(&ctx);
         self.search_history();
 
         let mut acts = Vec::new();
