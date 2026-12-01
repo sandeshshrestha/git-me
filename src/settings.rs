@@ -100,6 +100,7 @@ pub struct Settings {
     pub split_diff: bool,
     pub columns: GraphColumns,
     pub zoom: f32,
+    pub terminal: String,
 }
 
 impl Default for Settings {
@@ -117,6 +118,7 @@ impl Default for Settings {
             split_diff: false,
             columns: GraphColumns::default(),
             zoom: 1.0,
+            terminal: String::new(),
         }
     }
 }

@@ -60,6 +60,7 @@ enum Action {
     InstallGit,
     CheckGit,
     SetEditor(String),
+    SetTerminal(String),
     Palette,
     Theme(Theme),
     SetMarks(BTreeSet<Oid>),
@@ -98,6 +99,7 @@ enum Dialog {
         show_key: bool,
         gravatar: bool,
         editor: String,
+        terminal: String,
         columns: GraphColumns,
         test: Option<Result<String, String>>,
         models: Vec<String>,
@@ -1129,6 +1131,7 @@ impl GitMe {
                     show_key: false,
                     gravatar: self.settings.author_pictures,
                     editor: self.settings.editor.clone(),
+                    terminal: self.settings.terminal.clone(),
                     columns: self.settings.columns,
                     test: None,
                     models: Vec::new(),
@@ -1279,9 +1282,16 @@ impl GitMe {
             }
             Action::Terminal => {
                 if let Some(repo) = &self.repo
-                    && let Err(e) = launch::terminal(&repo.path)
+                    && let Err(e) = launch::terminal(&self.settings.terminal, &repo.path)
                 {
                     self.error = Some(e);
+                }
+            }
+            Action::SetTerminal(terminal) => {
+                let terminal = terminal.trim().to_string();
+                if terminal != self.settings.terminal {
+                    self.settings.terminal = terminal;
+                    self.settings.save();
                 }
             }
             Action::SetEditor(editor) => {

@@ -75,8 +75,8 @@ every month. GitMe is a single native binary written in Rust:
   resolved, then continue, skip that commit, or abort and go back to where you started
 - Clicks made while git is busy are queued and run in order instead of being dropped
 - Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
-- Open the repository in your terminal (`Ctrl+T`) or your editor (`Ctrl+O`; VS Code by default, choose
-  another in **Settings**); **Open file** on a changed file opens it in the same editor
+- Open the repository in your terminal (`Ctrl+T`) or your editor (`Ctrl+O`; VS Code by default). Both
+  can be changed in **Settings**; **Open file** on a changed file opens it in the same editor
 - Refreshes automatically when the repository changes
 - Light and dark themes, or follow the system
 
@@ -206,7 +206,7 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 | `Ctrl/Cmd + Plus` / `Ctrl/Cmd + Minus` / `Ctrl/Cmd + 0` | Make everything larger / smaller / back to normal; GitMe remembers the size (also in **Settings**) |
 | `Ctrl/Cmd + W` | Close the tab |
 | `Ctrl/Cmd + Z` | Undo the last change on the branch (when not typing in a text field) |
-| `Ctrl/Cmd + T` | Open the repository in a terminal |
+| `Ctrl/Cmd + T` | Open the repository in a terminal (the system's, or the one chosen in Settings) |
 | `Ctrl/Cmd + O` | Open the repository in your editor (VS Code unless you pick another in Settings) |
 | `Ctrl/Cmd + Enter` | Commit |
 | `F5` | Refresh |

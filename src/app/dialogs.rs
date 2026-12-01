@@ -227,6 +227,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 models,
                 gravatar,
                 editor,
+                terminal,
                 columns,
             } => {
                 ui.set_width(560.0);
@@ -319,6 +320,25 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 });
                 ui.weak(format!(
                     "{}+O opens the repository and Open file opens a file with this command; the path is passed as the last argument.",
+                    if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
+                ));
+                ui.add_space(14.0);
+                ui.label(RichText::new("Terminal").strong());
+                let examples = if cfg!(target_os = "macos") {
+                    "open -a iTerm"
+                } else if cfg!(windows) {
+                    "wt -d"
+                } else {
+                    "kitty --directory"
+                };
+                ui.add(
+                    egui::TextEdit::singleline(terminal)
+                        .hint_text("Automatic")
+                        .desired_width(240.0),
+                );
+                ui.weak(format!(
+                    "{}+T opens the repository in this terminal; the folder is passed as the last argument, for example \
+                     {examples}. Leave it empty to use the system's terminal.",
                     if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
                 ));
                 ui.add_space(14.0);
@@ -519,9 +539,13 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
         done = Some(None);
     }
     if let Some(action) = done {
-        if let Some(Dialog::Settings { ai, editor, .. }) = dialog.as_ref() {
+        if let Some(Dialog::Settings {
+            ai, editor, terminal, ..
+        }) = dialog.as_ref()
+        {
             acts.push(Action::SaveAi(ai.clone()));
             acts.push(Action::SetEditor(editor.clone()));
+            acts.push(Action::SetTerminal(terminal.clone()));
         }
         acts.extend(action);
         *dialog = None;

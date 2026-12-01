@@ -37,15 +37,29 @@ pub fn open_file(path: &Path) -> Result<(), String> {
     spawn(cmd).map_err(|e| e.to_string())
 }
 
+pub fn terminal(command: &str, dir: &Path) -> Result<(), String> {
+    let mut words = command.split_whitespace();
+    let Some(program) = words.next() else {
+        return system_terminal(dir);
+    };
+    let mut cmd = Command::new(program);
+    cmd.args(words).arg(dir).current_dir(dir);
+    spawn(cmd).map_err(|_| {
+        format!(
+            "Could not start the terminal \"{program}\". Install it, make sure the command is on your PATH, or choose another terminal in Settings."
+        )
+    })
+}
+
 #[cfg(target_os = "macos")]
-pub fn terminal(dir: &Path) -> Result<(), String> {
+fn system_terminal(dir: &Path) -> Result<(), String> {
     let mut cmd = Command::new("open");
     cmd.args(["-a", "Terminal"]).arg(dir);
     spawn(cmd).map_err(|e| e.to_string())
 }
 
 #[cfg(windows)]
-pub fn terminal(dir: &Path) -> Result<(), String> {
+fn system_terminal(dir: &Path) -> Result<(), String> {
     let mut wt = Command::new("wt");
     wt.arg("-d").arg(dir);
     if spawn(wt).is_ok() {
@@ -57,7 +71,7 @@ pub fn terminal(dir: &Path) -> Result<(), String> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-pub fn terminal(dir: &Path) -> Result<(), String> {
+fn system_terminal(dir: &Path) -> Result<(), String> {
     let configured = std::env::var("TERMINAL").ok();
     let candidates = configured.iter().map(String::as_str).chain([
         "x-terminal-emulator",
@@ -77,7 +91,7 @@ pub fn terminal(dir: &Path) -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("No terminal found. Set the TERMINAL environment variable to your terminal's command.".into())
+    Err("No terminal found. Choose your terminal in Settings.".into())
 }
 
 pub fn editor(command: &str, path: &Path) -> Result<(), String> {
