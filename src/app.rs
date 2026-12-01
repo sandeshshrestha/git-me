@@ -124,7 +124,7 @@ struct Repo {
     git_dir: PathBuf,
     name: String,
     snap: Snapshot,
-    refs_at: HashMap<String, Vec<usize>>,
+    labels: HashMap<String, Vec<history::Label>>,
     generation: u64,
     loading: bool,
     loaded_at: Instant,
@@ -158,10 +158,7 @@ impl Repo {
     }
 
     fn set_snapshot(&mut self, snap: Snapshot) {
-        self.refs_at.clear();
-        for (i, r) in snap.refs.iter().enumerate() {
-            self.refs_at.entry(r.target.clone()).or_default().push(i);
-        }
+        self.labels = history::build_labels(&snap, &self.hidden);
         self.snap = snap;
         self.find();
     }
@@ -485,7 +482,7 @@ impl GitMe {
             git_dir,
             name,
             snap: Snapshot::default(),
-            refs_at: HashMap::new(),
+            labels: HashMap::new(),
             generation: 0,
             loading: false,
             loaded_at: Instant::now(),

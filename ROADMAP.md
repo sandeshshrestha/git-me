@@ -16,7 +16,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 - Store history compactly for very large repositories (100k+ commits): hashes as raw bytes and author
   names stored once.
 - Extend the graph when loading more commits instead of laying out the whole history again.
-- Cache branch label layout per row to lower the per-frame cost on dense graphs.
 
 ## Features and polish
 

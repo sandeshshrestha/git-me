@@ -5,8 +5,11 @@ use eframe::egui::{
 
 use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, short};
 use crate::avatar::Avatars;
-use crate::git::{Commit, RefKind};
+use std::collections::HashMap;
+
+use crate::git::{Commit, Ref, RefKind, Snapshot};
 use crate::graph::Row;
+use crate::settings::Hidden;
 
 const ROW: f32 = 32.0;
 const LANE: f32 = 22.0;
@@ -361,7 +364,7 @@ fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, rep
     );
 }
 
-struct Label {
+pub struct Label {
     text: String,
     current: bool,
     local: bool,
@@ -369,45 +372,61 @@ struct Label {
     tag: bool,
 }
 
-fn labels(repo: &Repo, commit: &Commit) -> Vec<Label> {
-    let mut labels = Vec::new();
-    let Some(indices) = repo.refs_at.get(&commit.hash) else {
-        return labels;
-    };
-    let refs: Vec<_> = indices.iter().map(|&i| &repo.snap.refs[i]).collect();
+pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<String, Vec<Label>> {
+    let mut by_commit: HashMap<&str, Vec<&Ref>> = HashMap::new();
+    for r in &snap.refs {
+        by_commit.entry(r.target.as_str()).or_default().push(r);
+    }
     let tracks = |remote: &str, local: &str| remote.strip_suffix(local).is_some_and(|r| r.ends_with('/'));
-    for r in &refs {
-        let label = |current, local, remote, tag| Label {
-            text: r.name.clone(),
-            current,
-            local,
-            remote,
-            tag,
-        };
-        match r.kind {
-            RefKind::Local if repo.hidden.hides_local(&r.name) => {}
-            RefKind::Remote if repo.hidden.hides_remote(&r.name) => {}
-            RefKind::Local => {
-                let current = repo.snap.branch.as_deref() == Some(r.name.as_str());
-                let remote = refs
-                    .iter()
-                    .any(|o| o.kind == RefKind::Remote && tracks(&o.name, &r.name));
-                labels.push(label(current, true, remote, false));
-            }
-            RefKind::Remote => {
-                let paired = refs
-                    .iter()
-                    .any(|o| o.kind == RefKind::Local && !repo.hidden.hides_local(&o.name) && tracks(&r.name, &o.name));
-                if !paired {
-                    labels.push(label(false, false, true, false));
+    let mut all = HashMap::with_capacity(by_commit.len() + 1);
+    for (hash, refs) in by_commit {
+        let mut labels = Vec::new();
+        for r in &refs {
+            let label = |current, local, remote, tag| Label {
+                text: r.name.clone(),
+                current,
+                local,
+                remote,
+                tag,
+            };
+            match r.kind {
+                RefKind::Local if hidden.hides_local(&r.name) => {}
+                RefKind::Remote if hidden.hides_remote(&r.name) => {}
+                RefKind::Tag if hidden.hides_tag(&r.name) => {}
+                RefKind::Local => {
+                    let current = snap.branch.as_deref() == Some(r.name.as_str());
+                    let remote = refs
+                        .iter()
+                        .any(|o| o.kind == RefKind::Remote && tracks(&o.name, &r.name));
+                    labels.push(label(current, true, remote, false));
                 }
+                RefKind::Remote => {
+                    let paired = refs
+                        .iter()
+                        .any(|o| o.kind == RefKind::Local && !hidden.hides_local(&o.name) && tracks(&r.name, &o.name));
+                    if !paired {
+                        labels.push(label(false, false, true, false));
+                    }
+                }
+                RefKind::Tag => labels.push(label(false, false, false, true)),
             }
-            RefKind::Tag if repo.hidden.hides_tag(&r.name) => {}
-            RefKind::Tag => labels.push(label(false, false, false, true)),
+        }
+        labels.sort_by_key(|l| (!l.current, !l.local, l.tag));
+        if !labels.is_empty() {
+            all.insert(hash.to_string(), labels);
         }
     }
-    labels.sort_by_key(|l| (!l.current, !l.local, l.tag));
-    labels
+    if let (None, Some(head)) = (&snap.branch, &snap.head) {
+        let head_label = Label {
+            text: "HEAD".into(),
+            current: true,
+            local: false,
+            remote: false,
+            tag: false,
+        };
+        all.entry(head.clone()).or_default().insert(0, head_label);
+    }
+    all
 }
 
 fn ref_pill(painter: &Painter, left: f32, cy: f32, label: &Label, color: Color32, bg: Color32, text: Color32) -> Rect {
@@ -483,19 +502,7 @@ fn commit_row(
     ));
     draw_lines(&graph, rect, cols, row);
 
-    let mut labels = labels(repo, commit);
-    if repo.snap.branch.is_none() && repo.snap.head.as_deref() == Some(commit.hash.as_str()) {
-        labels.insert(
-            0,
-            Label {
-                text: "HEAD".into(),
-                current: true,
-                local: false,
-                remote: false,
-                tag: false,
-            },
-        );
-    }
+    let labels = repo.labels.get(&commit.hash).map_or(&[][..], Vec::as_slice);
     if let Some(first) = labels.first() {
         let refs_painter =
             painter.with_clip_rect(Rect::from_min_max(rect.min, pos2(cols.graph_left - 4.0, rect.bottom())));
