@@ -110,3 +110,20 @@ pub fn editor(command: &str, dir: &Path) -> Result<(), String> {
         "Could not start the editor \"{program}\". Install it, make sure the command is on your PATH, or choose another editor in Settings."
     ))
 }
+
+#[cfg(target_os = "macos")]
+pub fn install_git() -> Result<(), String> {
+    let mut cmd = Command::new("xcode-select");
+    cmd.arg("--install");
+    spawn(cmd).map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn install_git() -> Result<(), String> {
+    let page = if cfg!(windows) {
+        "https://git-scm.com/download/win"
+    } else {
+        "https://git-scm.com/download/linux"
+    };
+    open_file(Path::new(page))
+}

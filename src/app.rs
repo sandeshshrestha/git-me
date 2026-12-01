@@ -56,6 +56,8 @@ enum Action {
     Clone(String, PathBuf),
     Terminal,
     OpenEditor,
+    InstallGit,
+    CheckGit,
     SetEditor(String),
     Palette,
     Theme(Theme),
@@ -713,6 +715,9 @@ impl GitMe {
         let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
         let gained_focus = focused && !self.focused;
         self.focused = focused;
+        if gained_focus && self.git_version.is_none() {
+            self.git_version = git::version();
+        }
         let Some(repo) = &self.repo else { return };
         let dirty = repo.dirty.load(Ordering::Relaxed);
         let fresh = repo.loaded_at.elapsed() < Duration::from_secs(2);
@@ -1035,6 +1040,12 @@ impl GitMe {
                     self.settings.save();
                 }
             }
+            Action::InstallGit => {
+                if let Err(e) = launch::install_git() {
+                    self.error = Some(e);
+                }
+            }
+            Action::CheckGit => self.git_version = git::version(),
             Action::OpenEditor => {
                 if let Some(repo) = &self.repo
                     && let Err(e) = launch::editor(&self.settings.editor, &repo.path)
@@ -1520,8 +1531,28 @@ impl GitMe {
                 if self.git_version.is_none() {
                     ui.colored_label(
                         ui.visuals().error_fg_color,
-                        "Git was not found. Install it from https://git-scm.com and restart GitMe.",
+                        "GitMe needs Git, and it isn't installed yet.",
                     );
+                    ui.add_space(6.0);
+                    let how = if cfg!(target_os = "macos") {
+                        "Install Git opens Apple's installer for the Command Line Tools, which include Git. Click \
+                         Install there; GitMe picks Git up as soon as you come back."
+                    } else if cfg!(windows) {
+                        "Install Git opens the Git for Windows download page. Run the installer, then come back."
+                    } else {
+                        "Install it with your package manager, for example sudo apt install git, sudo dnf install \
+                         git or sudo pacman -S git, then come back."
+                    };
+                    ui.label(how);
+                    ui.horizontal(|ui| {
+                        ui.add_space((ui.available_width() - 210.0).max(0.0) / 2.0);
+                        if ui.button("Install Git").clicked() {
+                            acts.push(Action::InstallGit);
+                        }
+                        if ui.button("Check again").clicked() {
+                            acts.push(Action::CheckGit);
+                        }
+                    });
                 }
                 ui.add_space(16.0);
                 let size = egui::vec2(220.0, 30.0);

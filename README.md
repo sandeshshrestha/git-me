@@ -101,9 +101,11 @@ Click **More info → Run anyway**.
 
 ### macOS
 
-1. Install Git if you don't have it: run `xcode-select --install` in Terminal, or `brew install git`.
-2. Download [GitMe-macos-universal.dmg](../../releases/latest/download/GitMe-macos-universal.dmg).
-3. Open it and drag **GitMe** into **Applications**.
+1. Download [GitMe-macos-universal.dmg](../../releases/latest/download/GitMe-macos-universal.dmg).
+2. Open it and drag **GitMe** into **Applications**.
+3. Start GitMe. If Git isn't installed yet, click **Install Git**: macOS opens Apple's installer for
+   the Command Line Tools, which include Git. Click **Install**, and GitMe continues once it's done.
+   (If you prefer Homebrew, `brew install git` works too.)
 
 The app is not notarized by Apple, so the first launch is blocked. Either right-click GitMe in
 Applications and choose **Open**, or run:
