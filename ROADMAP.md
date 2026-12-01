@@ -22,5 +22,4 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 
 ## Code health
 
-- Split `src/app.rs` into smaller modules (tabs, toolbar, actions).
 - Unit tests for the graph layout and a smoke test that starts the app in CI.
