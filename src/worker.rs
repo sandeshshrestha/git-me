@@ -18,6 +18,7 @@ pub enum Msg {
     Askpass(crate::askpass::Request),
     AiTest(Result<(String, Vec<String>), String>),
     Generated(PathBuf, Result<String, String>),
+    Reworded(PathBuf, Result<String, String>),
 }
 
 pub struct Worker {

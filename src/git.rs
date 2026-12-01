@@ -49,7 +49,12 @@ pub fn run<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Result<String, String> {
 }
 
 pub fn run_with_input<S: AsRef<OsStr>>(dir: &Path, args: &[S], input: &str) -> Result<String, String> {
+    run_with_env(dir, args, input, &[])
+}
+
+fn run_with_env<S: AsRef<OsStr>>(dir: &Path, args: &[S], input: &str, env: &[(&str, &str)]) -> Result<String, String> {
     let mut child = command(dir, args)
+        .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -508,6 +513,84 @@ pub fn commits_touching(repo: &Path, name: &str, limit: usize) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn can_reword(repo: &Path, hash: &str) -> Result<(), String> {
+    if run(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() {
+        return Err("Check out a branch to edit its commits.".into());
+    }
+    if run(repo, &["merge-base", "--is-ancestor", hash, "HEAD"]).is_err() {
+        return Err("Only commits on the current branch can be edited.".into());
+    }
+    if !run(repo, &["branch", "-r", "--contains", hash])?.trim().is_empty() {
+        return Err("Already pushed: changing it would rewrite history others may have.".into());
+    }
+    if !run(repo, &["rev-list", "--merges", &format!("{hash}..HEAD")])?
+        .trim()
+        .is_empty()
+    {
+        return Err("There are merge commits after this one, so it can't be edited here.".into());
+    }
+    Ok(())
+}
+
+fn recommit(repo: &Path, hash: &str, message: Option<&str>, parent: Option<&str>) -> Result<String, String> {
+    let info = run(
+        repo,
+        &[
+            "log",
+            "-1",
+            "--date=raw",
+            "--format=%T%x1f%P%x1f%an%x1f%ae%x1f%ad",
+            hash,
+        ],
+    )?;
+    let f: Vec<&str> = info.trim_end().split('\x1f').collect();
+    let [tree, parents, name, email, date] = f[..] else {
+        return Err("Could not read the commit.".into());
+    };
+    let original;
+    let message = match message {
+        Some(message) => message,
+        None => {
+            original = run(repo, &["log", "-1", "--format=%B", hash])?;
+            &original
+        }
+    };
+    let mut args = vec!["commit-tree", tree];
+    for parent in parent.map_or_else(|| parents.split_whitespace().collect(), |p| vec![p]) {
+        args.extend(["-p", parent]);
+    }
+    args.extend(["-F", "-"]);
+    let env = [
+        ("GIT_AUTHOR_NAME", name),
+        ("GIT_AUTHOR_EMAIL", email),
+        ("GIT_AUTHOR_DATE", date),
+    ];
+    Ok(run_with_env(repo, &args, message, &env)?.trim().to_string())
+}
+
+pub fn reword(repo: &Path, hash: &str, message: &str) -> Result<String, String> {
+    can_reword(repo, hash)?;
+    let branch = run(repo, &["symbolic-ref", "-q", "HEAD"])?.trim().to_string();
+    let old_tip = run(repo, &["rev-parse", "HEAD"])?.trim().to_string();
+    let reworded = recommit(repo, hash, Some(message), None)?;
+    let mut tip = reworded.clone();
+    for later in run(repo, &["rev-list", "--reverse", &format!("{hash}..HEAD")])?.lines() {
+        tip = recommit(repo, later, None, Some(&tip))?;
+    }
+    run(
+        repo,
+        &[
+            "update-ref",
+            "-m",
+            "GitMe: edit commit message",
+            &branch,
+            &tip,
+            &old_tip,
+        ],
+    )?;
+    Ok(reworded)
+}
+
 pub struct CommitDetail {
     pub hash: String,
     pub parents: Vec<String>,
@@ -515,6 +598,7 @@ pub struct CommitDetail {
     pub date: String,
     pub message: String,
     pub files: Vec<FileChange>,
+    pub editable: Result<(), String>,
 }
 
 pub fn detail(repo: &Path, rev: &str) -> Result<CommitDetail, String> {
@@ -542,7 +626,9 @@ pub fn detail(repo: &Path, rev: &str) -> Result<CommitDetail, String> {
             &hash,
         ],
     )?;
+    let editable = can_reword(repo, &hash);
     Ok(CommitDetail {
+        editable,
         parents: parents.split_whitespace().map(String::from).collect(),
         files: parse_name_status(&files),
         message: message.trim_end().to_string(),
@@ -967,5 +1053,44 @@ mod tests {
         assert_eq!(civil_date(0), "1970-01-01");
         assert_eq!(civil_date(951_782_400), "2000-02-29");
         assert_eq!(civil_date(1_764_547_200), "2025-12-01");
+    }
+
+    #[test]
+    fn rewords_an_older_unpushed_commit() {
+        let dir = repo("reword", "a\n");
+        std::fs::write(dir.join("f.txt"), "a\nb\n").unwrap();
+        run(&dir, &["commit", "-qam", "second"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "a\nb\nc\n").unwrap();
+        run(&dir, &["commit", "-qam", "third"]).unwrap();
+        std::fs::write(dir.join("dirty.txt"), "keep me\n").unwrap();
+        run(&dir, &["add", "dirty.txt"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "a\nb\nc\nstaged\n").unwrap();
+        run(&dir, &["add", "f.txt"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "a\nb\nc\nstaged\nunstaged\n").unwrap();
+
+        let second = run(&dir, &["rev-parse", "HEAD~1"]).unwrap().trim().to_string();
+        let new = reword(&dir, &second, "Second, better\n\nWith a description").unwrap();
+
+        let log = run(&dir, &["log", "--format=%s"]).unwrap();
+        assert_eq!(log, "third\nSecond, better\ninit\n");
+        assert_eq!(
+            run(&dir, &["log", "-1", "--format=%b", &new]).unwrap().trim(),
+            "With a description"
+        );
+        assert_eq!(run(&dir, &["show", "HEAD:f.txt"]).unwrap(), "a\nb\nc\n");
+        assert!(
+            run(&dir, &["diff", "--cached", "--name-only"])
+                .unwrap()
+                .contains("dirty.txt")
+        );
+    }
+
+    #[test]
+    fn refuses_to_reword_pushed_commits() {
+        let dir = repo("pushed", "a\n");
+        let head = run(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        run(&dir, &["update-ref", "refs/remotes/origin/main", &head]).unwrap();
+        assert!(can_reword(&dir, &head).is_err());
+        assert!(reword(&dir, &head, "nope").is_err());
     }
 }

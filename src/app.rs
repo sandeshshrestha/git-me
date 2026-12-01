@@ -60,6 +60,7 @@ enum Action {
     SetMarks(BTreeSet<String>),
     OpenSearch,
     Generate,
+    Reword(String, String),
     OpenSettings,
     TestAi(Ai),
     SaveAi(Ai),
@@ -126,6 +127,7 @@ struct Repo {
     anchor: Option<usize>,
     reload_diff: bool,
     marked: BTreeSet<String>,
+    editing: Option<(String, String)>,
     generating: bool,
     search: Option<Search>,
     file_view: Option<FileView>,
@@ -451,6 +453,7 @@ impl GitMe {
             anchor: None,
             reload_diff: false,
             marked: BTreeSet::new(),
+            editing: None,
             generating: false,
             search: None,
             file_view: None,
@@ -521,6 +524,7 @@ impl GitMe {
         }
         repo.selection = selection.clone();
         repo.diff = None;
+        repo.editing = None;
         if let Selection::Commit(hash) = selection {
             if repo.detail.as_ref().is_some_and(|d| d.hash == hash) {
                 return;
@@ -632,6 +636,22 @@ impl GitMe {
                             *models = found;
                             message
                         }));
+                    }
+                }
+                Msg::Reworded(path, result) => {
+                    self.busy = None;
+                    let active = self.repo.as_ref().is_some_and(|r| r.path == path);
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
+                        Self::load(&self.worker, repo);
+                        match result {
+                            Ok(new) => {
+                                repo.editing = None;
+                                if active {
+                                    self.select(Selection::Commit(new));
+                                }
+                            }
+                            Err(e) => self.error = Some(e),
+                        }
                     }
                 }
                 Msg::Generated(path, result) => {
@@ -833,6 +853,20 @@ impl GitMe {
                 self.worker.spawn(move || {
                     let message = ai::commit_message(&path, &settings);
                     Msg::Generated(path, message)
+                });
+            }
+            Action::Reword(hash, message) => {
+                let Some(repo) = &self.repo else { return };
+                if self.busy.is_some() {
+                    return;
+                }
+                self.busy = Some("Editing commit message".into());
+                self.busy_since = Instant::now();
+                self.busy_progress = None;
+                let path = repo.path.clone();
+                self.worker.spawn(move || {
+                    let result = git::reword(&path, &hash, &message);
+                    Msg::Reworded(path, result)
                 });
             }
             Action::OpenSettings => {

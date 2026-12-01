@@ -112,27 +112,69 @@ fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, en
 pub fn show(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, acts: &mut Vec<Action>) {
     match repo.selection.clone() {
         Selection::Wip => working_tree(ui, repo, busy, ai_ready, acts),
-        Selection::Commit(hash) => commit(ui, repo, &hash, acts),
+        Selection::Commit(hash) => commit(ui, repo, &hash, busy, acts),
     }
 }
 
-fn commit(ui: &mut egui::Ui, repo: &Repo, hash: &str, acts: &mut Vec<Action>) {
-    let Some(detail) = repo
-        .detail
-        .as_ref()
-        .filter(|d| d.hash == hash || d.hash.starts_with(hash))
-    else {
+fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, acts: &mut Vec<Action>) {
+    let Repo {
+        detail, editing, diff, ..
+    } = repo;
+    let Some(detail) = detail.as_ref().filter(|d| d.hash == hash || d.hash.starts_with(hash)) else {
         ui.centered_and_justified(|ui| ui.spinner());
         return;
     };
-    let open = repo.diff.as_ref().map(|(t, _)| t);
+    let open = diff.as_ref().map(|(t, _)| t);
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.add_space(6.0);
         let (subject, body) = detail.message.split_once('\n').unwrap_or((&detail.message, ""));
-        ui.label(RichText::new(subject).strong().size(15.0));
-        if !body.trim().is_empty() {
+        let mut cancel = false;
+        if let Some((new_subject, description)) = editing.as_mut() {
+            ui.label(RichText::new("Subject").weak());
+            ui.add(egui::TextEdit::singleline(new_subject).desired_width(f32::INFINITY));
             ui.add_space(4.0);
-            ui.label(body.trim());
+            ui.label(RichText::new("Description").weak());
+            ui.add(
+                egui::TextEdit::multiline(description)
+                    .desired_rows(4)
+                    .desired_width(f32::INFINITY),
+            );
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                let ready = !busy && !new_subject.trim().is_empty();
+                if ui.add_enabled(ready, egui::Button::new("Save")).clicked() {
+                    let mut message = new_subject.trim().to_string();
+                    if !description.trim().is_empty() {
+                        message = format!("{message}\n\n{}", description.trim());
+                    }
+                    acts.push(Action::Reword(detail.hash.clone(), message));
+                }
+                cancel = ui.button("Cancel").clicked();
+            });
+        } else {
+            ui.horizontal_top(|ui| {
+                let edit = ui
+                    .with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        ui.add_enabled(
+                            !busy && detail.editable.is_ok(),
+                            egui::Button::new("Edit message").small(),
+                        )
+                        .on_disabled_hover_text(detail.editable.as_ref().err().map_or("Busy", String::as_str))
+                        .on_hover_text("Change the subject and description of this commit")
+                    })
+                    .inner;
+                if edit.clicked() {
+                    *editing = Some((subject.to_string(), body.trim().to_string()));
+                }
+            });
+            ui.label(RichText::new(subject).strong().size(15.0));
+            if !body.trim().is_empty() {
+                ui.add_space(4.0);
+                ui.label(body.trim());
+            }
+        }
+        if cancel {
+            *editing = None;
         }
         ui.add_space(8.0);
         egui::Grid::new("commit_meta")

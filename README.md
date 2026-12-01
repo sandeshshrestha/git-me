@@ -42,6 +42,8 @@ every month. GitMe is a single native binary written in Rust:
 - Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
   per repository
 - Stage, unstage and discard whole files, single hunks or individual lines, then commit or amend
+- Edit the subject and description of any commit that hasn't been pushed yet, not only the last one,
+  without touching your working copy or staged changes
 - Optional AI commit messages from the staged diff, with any OpenAI-compatible API (OpenAI, Ollama,
   Open WebUI and others). Enter the endpoint URL and API key under **Settings**; the model is optional
   and **Test connection** lists the ones your endpoint offers
