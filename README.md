@@ -212,7 +212,8 @@ Settings and the list of recent repositories are stored in your user config fold
 - When git asks for a password or passphrase, GitMe passes your answer straight to git over a local
   connection protected by a random per-session secret, and never stores it.
 - The build workflows pin every third-party action to a full commit hash and check the SHA-256 of
-  downloaded build tools.
+  downloaded build tools. CI checks every dependency against the RustSec advisory database and an
+  allow-list of licenses on each push and every Monday, using `cargo deny`.
 - GitMe has no accounts, telemetry or update checks. Its only connections are:
   - the fetches, pulls, pushes and clones you start, made by your own git;
   - Gravatar, for author pictures: it receives a SHA-256 hash of each visible author's email address.
