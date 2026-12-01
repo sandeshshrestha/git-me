@@ -334,12 +334,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 columns,
             } => {
                 ui.set_width(560.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(tr("Settings")).strong().size(15.0));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(concat!("GitMe ", env!("CARGO_PKG_VERSION")));
-                    });
-                });
+                ui.label(RichText::new(tr("Settings")).strong().size(15.0));
                 ui.add_space(8.0);
                 egui::ScrollArea::vertical()
                     .max_height(ui.ctx().content_rect().height() - 140.0)
