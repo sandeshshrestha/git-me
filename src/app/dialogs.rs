@@ -238,6 +238,9 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     });
                 });
                 ui.add_space(8.0);
+                egui::ScrollArea::vertical()
+                    .max_height(ui.ctx().content_rect().height() - 140.0)
+                    .show(ui, |ui| {
                 ui.label(RichText::new("Theme").strong());
                 ui.horizontal(|ui| {
                     for (choice, label) in [
@@ -464,6 +467,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                             ui.label(*action);
                             ui.end_row();
                         }
+                    });
                     });
                 ui.add_space(12.0);
                 if ui.button("Close").clicked() {
