@@ -148,6 +148,7 @@ struct Repo {
     scroll_y: f32,
     view_h: f32,
     dirty: Arc<AtomicBool>,
+    index_dirty: Arc<AtomicBool>,
     _watcher: Option<notify::RecommendedWatcher>,
 }
 
@@ -275,15 +276,29 @@ fn apply_theme(ctx: &egui::Context, theme: Theme) {
     });
 }
 
-fn watch(ctx: &egui::Context, git_dir: &Path, dirty: Arc<AtomicBool>) -> Option<notify::RecommendedWatcher> {
+fn watch(
+    ctx: &egui::Context,
+    git_dir: &Path,
+    dirty: Arc<AtomicBool>,
+    index_dirty: Arc<AtomicBool>,
+) -> Option<notify::RecommendedWatcher> {
     let ctx = ctx.clone();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
         let Ok(event) = res else { return };
-        let only_locks = event.paths.iter().all(|p| p.extension().is_some_and(|e| e == "lock"));
-        if !event.kind.is_access() && !only_locks {
-            dirty.store(true, Ordering::Relaxed);
-            ctx.request_repaint_after(Duration::from_millis(300));
+        let changed: Vec<_> = event
+            .paths
+            .iter()
+            .filter(|p| p.extension().is_none_or(|e| e != "lock"))
+            .collect();
+        if event.kind.is_access() || changed.is_empty() {
+            return;
         }
+        if changed.iter().all(|p| p.file_name().is_some_and(|n| n == "index")) {
+            index_dirty.store(true, Ordering::Relaxed);
+        } else {
+            dirty.store(true, Ordering::Relaxed);
+        }
+        ctx.request_repaint_after(Duration::from_millis(300));
     })
     .ok()?;
     watcher.watch(git_dir, notify::RecursiveMode::NonRecursive).ok()?;
@@ -452,6 +467,7 @@ impl GitMe {
             }
         }
         let dirty = Arc::new(AtomicBool::new(self.restoring));
+        let index_dirty = Arc::new(AtomicBool::new(false));
         let name = root
             .file_name()
             .map_or_else(|| root.display().to_string(), |n| n.to_string_lossy().into_owned());
@@ -463,7 +479,8 @@ impl GitMe {
         }
         self.repo = Some(Repo {
             hidden,
-            _watcher: watch(ctx, &git_dir, dirty.clone()),
+            _watcher: watch(ctx, &git_dir, dirty.clone(), index_dirty.clone()),
+            index_dirty,
             path: root,
             git_dir,
             name,
@@ -505,6 +522,17 @@ impl GitMe {
         if let Some(repo) = &mut self.repo {
             Self::load(&self.worker, repo);
         }
+    }
+
+    fn refresh_status(&mut self) {
+        let Some(repo) = &mut self.repo else { return };
+        repo.generation += 1;
+        repo.loading = true;
+        let (generation, path, git_dir) = (repo.generation, repo.path.clone(), repo.git_dir.clone());
+        self.worker.spawn(move || {
+            let status = git::load_status(&path, &git_dir);
+            Msg::Status(path, generation, status)
+        });
     }
 
     fn load(worker: &Worker, repo: &mut Repo) {
@@ -596,6 +624,27 @@ impl GitMe {
                         if reload.is_none() {
                             repo.diff = None;
                         }
+                    }
+                }
+                Msg::Status(path, generation, result) => {
+                    let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) else {
+                        continue;
+                    };
+                    if generation != repo.generation {
+                        continue;
+                    }
+                    repo.loading = false;
+                    repo.loaded_at = Instant::now();
+                    match result {
+                        Ok(fresh) if fresh.head != repo.snap.head || fresh.branch != repo.snap.branch => {
+                            Self::load(&self.worker, repo);
+                        }
+                        Ok(fresh) => {
+                            repo.snap.status = fresh.status;
+                            repo.snap.state = fresh.state;
+                            repo.snap.progress = fresh.progress;
+                        }
+                        Err(e) => self.error = Some(e),
                     }
                 }
                 Msg::Detail(path, hash, result) => {
@@ -738,11 +787,15 @@ impl GitMe {
             self.git_version = git::version();
         }
         let Some(repo) = &self.repo else { return };
-        let dirty = repo.dirty.load(Ordering::Relaxed);
+        if repo.loading || self.busy.is_some() {
+            return;
+        }
         let fresh = repo.loaded_at.elapsed() < Duration::from_secs(2);
-        if ((gained_focus && !fresh) || dirty) && !repo.loading && self.busy.is_none() {
-            repo.dirty.store(false, Ordering::Relaxed);
+        if repo.dirty.swap(false, Ordering::Relaxed) {
+            repo.index_dirty.store(false, Ordering::Relaxed);
             self.refresh();
+        } else if repo.index_dirty.swap(false, Ordering::Relaxed) || (gained_focus && !fresh) {
+            self.refresh_status();
         }
     }
 

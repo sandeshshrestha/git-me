@@ -3,10 +3,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui;
 
-use crate::git::{BlameLine, CommitDetail, Diff, DiffTarget, FileCommit, Snapshot};
+use crate::git::{BlameLine, CommitDetail, Diff, DiffTarget, FileCommit, Snapshot, StatusSnapshot};
 
 pub enum Msg {
     Snapshot(PathBuf, u64, Result<Snapshot, String>),
+    Status(PathBuf, u64, Result<StatusSnapshot, String>),
     Detail(PathBuf, String, Result<CommitDetail, String>),
     Diff(PathBuf, DiffTarget, Result<Diff, String>),
     Done(PathBuf, Result<(), String>),

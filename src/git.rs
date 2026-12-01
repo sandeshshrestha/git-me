@@ -221,6 +221,28 @@ pub struct Snapshot {
     pub more: bool,
 }
 
+pub struct StatusSnapshot {
+    pub head: Option<String>,
+    pub branch: Option<String>,
+    pub status: Status,
+    pub state: RepoState,
+    pub progress: Option<Progress>,
+}
+
+pub fn load_status(repo: &Path, git_dir: &Path) -> Result<StatusSnapshot, String> {
+    let (head, branch, status) = parse_status(&run(
+        repo,
+        &["status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"],
+    )?);
+    Ok(StatusSnapshot {
+        head,
+        branch,
+        status,
+        state: repo_state(git_dir),
+        progress: progress(git_dir),
+    })
+}
+
 pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Result<Snapshot, String> {
     let (head, branch, status) = parse_status(&run(
         repo,

@@ -11,13 +11,8 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
    example SignPath) so Windows SmartScreen stops warning. This needs the maintainer to register the
    project with the service; the release workflow already publishes build attestations.
 
-## Security
-
-
 ## Speed and memory
 
-- Refresh only what changed: the file status when the index changes, the branches when refs change,
-  instead of a full reload on every file event.
 - Store history compactly for very large repositories (100k+ commits): hashes as raw bytes and author
   names stored once.
 - Extend the graph when loading more commits instead of laying out the whole history again.
