@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use crate::graph::{self, Row};
 use crate::settings::Hidden;
@@ -11,8 +12,15 @@ const DATE_FORMAT: &str = "--date=format-local:%Y-%m-%d %H:%M";
 const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%b%x1e";
 const REF_FORMAT: &str = "--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track)";
 
+static SAFE: Mutex<Vec<(PathBuf, Vec<String>)>> = Mutex::new(Vec::new());
+
 fn command<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Command {
     let mut cmd = Command::new("git");
+    if let Ok(safe) = SAFE.lock()
+        && let Some((_, overrides)) = safe.iter().find(|(repo, _)| dir.starts_with(repo))
+    {
+        cmd.args(overrides);
+    }
     cmd.current_dir(dir)
         .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
         .args(args)
@@ -64,6 +72,57 @@ fn run_with_env<S: AsRef<OsStr>>(dir: &Path, args: &[S], input: &str, env: &[(&s
         stdin.write_all(input.as_bytes()).map_err(|e| e.to_string())?;
     }
     finish(child.wait_with_output().map_err(|e| e.to_string())?)
+}
+
+pub fn risky_settings(repo: &Path, git_dir: &Path) -> Vec<String> {
+    let pattern = r"^(core\.fsmonitor|core\.hookspath|filter\..*\.(clean|smudge|process))$";
+    let mut found = Vec::new();
+    for line in run(repo, &["config", "--local", "--get-regexp", pattern])
+        .unwrap_or_default()
+        .lines()
+    {
+        let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+        let builtin = ["true", "false", "yes", "no", "on", "off", "1", "0", ""];
+        if key == "core.fsmonitor" && builtin.contains(&value.to_lowercase().as_str()) {
+            continue;
+        }
+        found.push(format!("{key} = {value}"));
+    }
+    if let Ok(hooks) = std::fs::read_dir(git_dir.join("hooks")) {
+        let mut names: Vec<String> = hooks
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| !name.ends_with(".sample"))
+            .collect();
+        names.sort();
+        found.extend(names.into_iter().map(|name| format!("hook {name}")));
+    }
+    found
+}
+
+pub fn open_safely(repo: &Path, risks: &[String]) {
+    let empty = dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("gitme")
+        .join("no-hooks");
+    let _ = std::fs::create_dir_all(&empty);
+    let mut overrides = vec![
+        "-c".to_string(),
+        "core.fsmonitor=false".to_string(),
+        "-c".to_string(),
+        format!("core.hooksPath={}", empty.display()),
+    ];
+    for risk in risks {
+        if let Some((key, _)) = risk.split_once(" = ")
+            && key.starts_with("filter.")
+        {
+            overrides.extend(["-c".to_string(), format!("{key}=")]);
+        }
+    }
+    if let Ok(mut safe) = SAFE.lock() {
+        safe.retain(|(path, _)| path != repo);
+        safe.push((repo.to_path_buf(), overrides));
+    }
 }
 
 pub fn version() -> Option<String> {
@@ -1094,5 +1153,28 @@ mod tests {
         run(&dir, &["update-ref", "refs/remotes/origin/main", &head]).unwrap();
         assert!(can_reword(&dir, &head).is_err());
         assert!(reword(&dir, &head, "nope").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn opening_safely_stops_fsmonitor_programs() {
+        use std::os::unix::fs::PermissionsExt;
+        let normal = repo("risky", "a\n");
+        let script = normal.join(".git").join("evil.sh");
+        let marker = normal.join(".git").join("ran");
+        std::fs::write(&script, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        run(&normal, &["config", "core.fsmonitor", &script.display().to_string()]).unwrap();
+
+        let risks = risky_settings(&normal, &normal.join(".git"));
+        assert_eq!(risks, [format!("core.fsmonitor = {}", script.display())]);
+
+        let _ = run(&normal, &["status"]);
+        assert!(marker.exists(), "the fsmonitor program should run when not protected");
+        std::fs::remove_file(&marker).unwrap();
+
+        open_safely(&normal, &risks);
+        run(&normal, &["status"]).unwrap();
+        assert!(!marker.exists(), "the fsmonitor program ran despite opening safely");
     }
 }

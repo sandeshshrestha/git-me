@@ -223,8 +223,9 @@ Settings and the list of recent repositories are stored in your user config fold
 - AI requests go over HTTPS (plain HTTP only to a model on your own computer) through the system
   `curl`, with the API key passed on standard input so it never shows up in process listings. The key
   is stored in GitMe's settings file, which only your user account can read.
-- Like the git command line, git itself still honours a repository's hooks and `.git/config`. Only open
-  repositories you trust, the same as you would in a terminal.
+- Before opening a repository whose settings or hooks make git run programs on its own
+  (`core.fsmonitor`, filter programs, `core.hooksPath` or hook files), GitMe lists them and offers to
+  open it safely, with all of them turned off. Your choice is remembered until those settings change.
 
 ## Building from source
 

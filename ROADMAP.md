@@ -13,8 +13,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 
 ## Security
 
-- Warn before working in a repository whose `.git/config` can make git run programs on read commands
-  (for example `core.fsmonitor`), and offer to open it with those settings turned off.
 
 ## Speed and memory
 

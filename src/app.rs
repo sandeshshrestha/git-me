@@ -22,7 +22,7 @@ use crate::avatar::Avatars;
 use crate::git::{self, CommitDetail, Diff, DiffTarget, RefKind, RepoState, Snapshot};
 use crate::launch;
 use crate::scan;
-use crate::settings::{Ai, Hidden, Settings, Theme};
+use crate::settings::{Ai, Hidden, Settings, Theme, Trust};
 use crate::worker::{Msg, Worker};
 
 const PAGE: usize = 2000;
@@ -56,6 +56,7 @@ enum Action {
     Clone(String, PathBuf),
     Terminal,
     OpenEditor,
+    Trust(PathBuf, Vec<String>, bool),
     InstallGit,
     CheckGit,
     SetEditor(String),
@@ -82,6 +83,10 @@ enum Action {
 }
 
 enum Dialog {
+    Untrusted {
+        path: PathBuf,
+        risks: Vec<String>,
+    },
     Settings {
         theme: Theme,
         ai: Ai,
@@ -431,6 +436,20 @@ impl GitMe {
         if let Some(i) = self.tab_paths().iter().position(|p| **p == root) {
             self.switch_tab(ctx, i);
             return;
+        }
+        let risks = git::risky_settings(&root, &git_dir);
+        if !risks.is_empty() {
+            match self.settings.trust.get(&root) {
+                Some(trust) if trust.risks == risks => {
+                    if trust.safe {
+                        git::open_safely(&root, &risks);
+                    }
+                }
+                _ => {
+                    self.dialog = Some(Dialog::Untrusted { path: root, risks });
+                    return;
+                }
+            }
         }
         let dirty = Arc::new(AtomicBool::new(self.restoring));
         let name = root
@@ -1046,6 +1065,11 @@ impl GitMe {
                 }
             }
             Action::CheckGit => self.git_version = git::version(),
+            Action::Trust(path, risks, safe) => {
+                self.settings.trust.insert(path.clone(), Trust { risks, safe });
+                self.settings.save();
+                self.open(ctx, path);
+            }
             Action::OpenEditor => {
                 if let Some(repo) = &self.repo
                     && let Err(e) = launch::editor(&self.settings.editor, &repo.path)

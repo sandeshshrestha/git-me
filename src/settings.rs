@@ -71,6 +71,12 @@ impl Ai {
     }
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Trust {
+    pub risks: Vec<String>,
+    pub safe: bool,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -82,6 +88,7 @@ pub struct Settings {
     pub ai: Ai,
     pub author_pictures: bool,
     pub editor: String,
+    pub trust: HashMap<PathBuf, Trust>,
 }
 
 impl Default for Settings {
@@ -95,6 +102,7 @@ impl Default for Settings {
             ai: Ai::default(),
             author_pictures: true,
             editor: "code".into(),
+            trust: HashMap::new(),
         }
     }
 }

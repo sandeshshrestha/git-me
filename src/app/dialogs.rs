@@ -336,6 +336,45 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     done = Some(None);
                 }
             }
+            Dialog::Untrusted { path, risks } => {
+                ui.label(
+                    RichText::new("This repository can make git run programs")
+                        .strong()
+                        .size(15.0),
+                );
+                ui.add_space(6.0);
+                ui.label(format!(
+                    "{} has settings or hooks that git runs automatically, even while GitMe only reads the \
+                     repository:",
+                    path.file_name()
+                        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into())
+                ));
+                ui.add_space(4.0);
+                for risk in risks.iter() {
+                    ui.label(RichText::new(risk).monospace());
+                }
+                ui.add_space(6.0);
+                ui.label(
+                    "If you didn't set these up yourself, for example because the repository came from an \
+                     archive or another person, open it safely. GitMe then runs git with them turned off.",
+                );
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui.button(RichText::new("Open safely").strong()).clicked() {
+                        done = Some(Some(Action::Trust(path.clone(), risks.clone(), true)));
+                    }
+                    if ui
+                        .button("Open anyway")
+                        .on_hover_text("Only for repositories you trust")
+                        .clicked()
+                    {
+                        done = Some(Some(Action::Trust(path.clone(), risks.clone(), false)));
+                    }
+                    if ui.button("Cancel").clicked() {
+                        done = Some(None);
+                    }
+                });
+            }
             Dialog::Clone { url, parent } => {
                 ui.label(RichText::new("Clone repository").strong().size(15.0));
                 ui.add_space(6.0);
