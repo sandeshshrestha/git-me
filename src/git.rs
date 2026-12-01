@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -408,6 +409,116 @@ fn parse_log(out: &str) -> Vec<Commit> {
             })
         })
         .collect()
+}
+
+pub struct FileCommit {
+    pub hash: String,
+    pub author: String,
+    pub date: String,
+    pub subject: String,
+    pub file: FileChange,
+}
+
+pub fn file_history(repo: &Path, path: &str) -> Result<Vec<FileCommit>, String> {
+    let format = "--format=%x1e%H%x1f%an%x1f%ad%x1f%s";
+    let out = run(
+        repo,
+        &[
+            "log",
+            "--follow",
+            "-n1000",
+            DATE_FORMAT,
+            format,
+            "--name-status",
+            "--",
+            path,
+        ],
+    )?;
+    Ok(out
+        .split('\x1e')
+        .filter_map(|record| {
+            let mut lines = record.lines();
+            let mut f = lines.next()?.splitn(4, '\x1f');
+            let (hash, author, date, subject) = (f.next()?, f.next()?, f.next()?, f.next()?);
+            let change: Vec<&str> = lines.find(|l| !l.is_empty())?.split('\t').collect();
+            let code = change.first()?.chars().next()?;
+            let file = match change[..] {
+                [_, old, new] => FileChange {
+                    code,
+                    path: new.into(),
+                    old_path: Some(old.into()),
+                },
+                [_, path] => FileChange {
+                    code,
+                    path: path.into(),
+                    old_path: None,
+                },
+                _ => return None,
+            };
+            Some(FileCommit {
+                hash: hash.into(),
+                author: author.into(),
+                date: date.into(),
+                subject: subject.into(),
+                file,
+            })
+        })
+        .collect())
+}
+
+pub struct BlameLine {
+    pub hash: String,
+    pub author: String,
+    pub date: String,
+    pub summary: String,
+    pub text: String,
+}
+
+fn civil_date(seconds: i64) -> String {
+    let days = seconds.div_euclid(86_400) + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let mp = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+pub fn blame(repo: &Path, rev: Option<&str>, path: &str) -> Result<Vec<BlameLine>, String> {
+    let mut args = vec!["blame", "--porcelain"];
+    args.extend(rev);
+    args.extend(["--", path]);
+    let out = run(repo, &args)?;
+    let mut known: HashMap<String, (String, String, String)> = HashMap::new();
+    let mut lines = Vec::new();
+    let mut hash = String::new();
+    for line in out.lines() {
+        if let Some(text) = line.strip_prefix('\t') {
+            let (author, date, summary) = known.get(&hash).cloned().unwrap_or_default();
+            lines.push(BlameLine {
+                hash: hash.clone(),
+                author,
+                date,
+                summary,
+                text: text.to_string(),
+            });
+        } else if let Some(value) = line.strip_prefix("author ") {
+            known.entry(hash.clone()).or_default().0 = value.to_string();
+        } else if let Some(value) = line.strip_prefix("author-time ") {
+            known.entry(hash.clone()).or_default().1 = civil_date(value.parse().unwrap_or(0));
+        } else if let Some(value) = line.strip_prefix("summary ") {
+            known.entry(hash.clone()).or_default().2 = value.to_string();
+        } else if let Some(first) = line.split(' ').next()
+            && first.len() >= 40
+            && first.chars().all(|c| c.is_ascii_hexdigit())
+        {
+            hash = first.to_string();
+        }
+    }
+    Ok(lines)
 }
 
 pub fn commits_touching(repo: &Path, name: &str, limit: usize) -> Vec<String> {
@@ -861,5 +972,33 @@ mod tests {
         let x = pick(&diff, "x");
         apply(&dir, STAGE, diff.patch(|i| i == x, false).unwrap());
         assert_eq!(run(&dir, &["show", ":f.txt"]).unwrap(), "a\r\nx\r\nb\r\n");
+    }
+
+    #[test]
+    fn history_follows_renames_and_blame_names_each_line() {
+        let dir = repo("history", "one\n");
+        std::fs::write(dir.join("f.txt"), "one\ntwo\n").unwrap();
+        run(&dir, &["commit", "-qam", "second"]).unwrap();
+        run(&dir, &["mv", "f.txt", "g.txt"]).unwrap();
+        run(&dir, &["commit", "-qm", "rename"]).unwrap();
+
+        let history = file_history(&dir, "g.txt").unwrap();
+        let subjects: Vec<&str> = history.iter().map(|c| c.subject.as_str()).collect();
+        assert_eq!(subjects, ["rename", "second", "init"]);
+        assert_eq!(history[0].file.old_path.as_deref(), Some("f.txt"));
+        assert_eq!(history[2].file.path, "f.txt");
+
+        let lines = blame(&dir, None, "g.txt").unwrap();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].summary, "init");
+        assert_eq!(lines[1].summary, "second");
+        assert_eq!(lines[1].text, "two");
+    }
+
+    #[test]
+    fn converts_unix_time_to_dates() {
+        assert_eq!(civil_date(0), "1970-01-01");
+        assert_eq!(civil_date(951_782_400), "2000-02-29");
+        assert_eq!(civil_date(1_764_547_200), "2025-12-01");
     }
 }

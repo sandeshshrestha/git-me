@@ -36,6 +36,8 @@ every month. GitMe is a single native binary written in Rust:
 - Commit graph of all branches, remotes and tags, with colored lanes, author avatars and branch labels
   that show whether a branch exists locally, on a remote, or both
 - Sidebar with local branches, remote branches, tags and stashes
+- File history (following renames) and blame for any file: right-click it, or use **History** and
+  **Blame** in the diff
 - Stashes appear in the graph next to the commit they were made on
 - Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
   per repository
@@ -163,7 +165,8 @@ end of the tab strip. **Settings** next to them holds the theme. Then:
 - **Double-click** a branch in the sidebar to check it out.
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
   revert them together.
-- **Right-click** branches, tags, stashes, commits and files for everything else.
+- **Right-click** branches, tags, stashes, commits and files for everything else, including file
+  history and blame.
 - **Hover** any toolbar button to see what it does and which git command it runs.
 
 | Shortcut | Action |

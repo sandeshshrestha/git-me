@@ -1,6 +1,7 @@
 mod details;
 mod dialogs;
 mod diff_view;
+mod file_view;
 mod history;
 mod icons;
 mod palette;
@@ -57,6 +58,9 @@ enum Action {
     Theme(Theme),
     SetMarks(BTreeSet<String>),
     OpenSearch,
+    FileHistory(String),
+    Blame(String, Option<String>),
+    CloseFileView,
     SearchEdited,
     SearchStep(bool),
     Escape,
@@ -114,6 +118,7 @@ struct Repo {
     reload_diff: bool,
     marked: BTreeSet<String>,
     search: Option<Search>,
+    file_view: Option<FileView>,
     hidden: Hidden,
     scroll_to: Option<usize>,
     scroll_y: f32,
@@ -156,6 +161,18 @@ impl Repo {
             }
         }
     }
+}
+
+enum FileView {
+    History {
+        path: String,
+        commits: Option<Result<Vec<git::FileCommit>, String>>,
+    },
+    Blame {
+        path: String,
+        rev: Option<String>,
+        lines: Option<Result<Vec<git::BlameLine>, String>>,
+    },
 }
 
 struct Search {
@@ -425,6 +442,7 @@ impl GitMe {
             reload_diff: false,
             marked: BTreeSet::new(),
             search: None,
+            file_view: None,
             scroll_to: None,
             scroll_y: 0.0,
             view_h: 0.0,
@@ -592,6 +610,22 @@ impl GitMe {
                     self.found = Some(found);
                 }
                 Msg::Askpass(request) => self.prompts.push_back(request),
+                Msg::FileHistory(path, file, result) => {
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
+                        && let Some(FileView::History { path, commits }) = &mut repo.file_view
+                        && *path == file
+                    {
+                        *commits = Some(result);
+                    }
+                }
+                Msg::Blame(path, file, result) => {
+                    if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
+                        && let Some(FileView::Blame { path, lines, .. }) = &mut repo.file_view
+                        && *path == file
+                    {
+                        *lines = Some(result);
+                    }
+                }
                 Msg::FileSearch(path, name, hits) => {
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path)
                         && let Some(search) = &mut repo.search
@@ -717,9 +751,43 @@ impl GitMe {
                 if let Some(repo) = &mut self.repo {
                     if repo.diff.is_some() {
                         repo.diff = None;
+                    } else if repo.file_view.is_some() {
+                        repo.file_view = None;
                     } else {
                         repo.search = None;
                     }
+                }
+            }
+            Action::FileHistory(file) => {
+                let Some(repo) = &mut self.repo else { return };
+                repo.diff = None;
+                repo.file_view = Some(FileView::History {
+                    path: file.clone(),
+                    commits: None,
+                });
+                let path = repo.path.clone();
+                self.worker.spawn(move || {
+                    let commits = git::file_history(&path, &file);
+                    Msg::FileHistory(path, file, commits)
+                });
+            }
+            Action::Blame(file, rev) => {
+                let Some(repo) = &mut self.repo else { return };
+                repo.diff = None;
+                repo.file_view = Some(FileView::Blame {
+                    path: file.clone(),
+                    rev: rev.clone(),
+                    lines: None,
+                });
+                let path = repo.path.clone();
+                self.worker.spawn(move || {
+                    let lines = git::blame(&path, rev.as_deref(), &file);
+                    Msg::Blame(path, file, lines)
+                });
+            }
+            Action::CloseFileView => {
+                if let Some(repo) = &mut self.repo {
+                    repo.file_view = None;
                 }
             }
             Action::OpenSearch => {
@@ -1428,6 +1496,8 @@ impl eframe::App for GitMe {
                 .show(ui, |ui| {
                     if repo.diff.is_some() {
                         diff_view::show(ui, repo, &mut acts);
+                    } else if repo.file_view.is_some() {
+                        file_view::show(ui, repo, &mut acts);
                     } else {
                         history::show(ui, repo, &mut acts);
                     }

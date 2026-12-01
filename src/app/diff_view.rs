@@ -144,8 +144,17 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
                     if ui.button("Open file").clicked() {
                         acts.push(Action::OpenFile(file.path.clone()));
                     }
-                    if mode != Mode::ReadOnly {
-                        ui.weak("Click lines to select them, Shift-click for a range");
+                    if file.code != '?' {
+                        if file.code != 'D' && ui.button("Blame").clicked() {
+                            let rev = match target {
+                                DiffTarget::Commit { hash, .. } => Some(hash.clone()),
+                                _ => None,
+                            };
+                            acts.push(Action::Blame(file.path.clone(), rev));
+                        }
+                        if ui.button("History").clicked() {
+                            acts.push(Action::FileHistory(file.path.clone()));
+                        }
                     }
                 });
             });
@@ -293,6 +302,11 @@ fn body(
                     color,
                 );
 
+                let resp = if selectable {
+                    resp.on_hover_text("Click to select this line, Shift-click to select a range")
+                } else {
+                    resp
+                };
                 if selectable && resp.clicked() {
                     let shift = ui.input(|input| input.modifiers.shift);
                     match *anchor {

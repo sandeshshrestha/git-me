@@ -179,6 +179,13 @@ fn commit(ui: &mut egui::Ui, repo: &Repo, hash: &str, acts: &mut Vec<Action>) {
                 acts.push(Action::Diff(target));
             }
             resp.context_menu(|ui| {
+                if ui.button("File history").clicked() {
+                    acts.push(Action::FileHistory(file.path.clone()));
+                }
+                if file.code != 'D' && ui.button("Blame at this commit").clicked() {
+                    acts.push(Action::Blame(file.path.clone(), Some(detail.hash.clone())));
+                }
+                ui.separator();
                 if ui.button("Open file").clicked() {
                     acts.push(Action::OpenFile(file.path.clone()));
                 }
@@ -276,6 +283,9 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, acts: &mut Vec<A
                 if ui.button("Unstage").clicked() {
                     acts.push(git_action(&paths));
                 }
+                if ui.button("File history").clicked() {
+                    acts.push(Action::FileHistory(file.path.clone()));
+                }
                 if ui.button("Open file").clicked() {
                     acts.push(Action::OpenFile(file.path.clone()));
                 }
@@ -323,6 +333,14 @@ fn unstaged_menu(ui: &mut egui::Ui, file: &FileChange, acts: &mut Vec<Action>) {
         }
     }
     ui.separator();
+    if file.code != '?' {
+        if ui.button("File history").clicked() {
+            acts.push(Action::FileHistory(path.to_string()));
+        }
+        if file.code != 'D' && ui.button("Blame").clicked() {
+            acts.push(Action::Blame(path.to_string(), None));
+        }
+    }
     if ui.button("Open file").clicked() {
         acts.push(Action::OpenFile(path.to_string()));
     }

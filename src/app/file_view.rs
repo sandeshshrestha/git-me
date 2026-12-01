@@ -1,0 +1,229 @@
+use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, vec2};
+
+use super::{Action, FileView, Repo, Selection, short};
+use crate::git::DiffTarget;
+
+const ROW: f32 = 26.0;
+const LINE: f32 = 18.0;
+
+pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
+    let Some(view) = &repo.file_view else { return };
+    let (title, path) = match view {
+        FileView::History { path, .. } => ("History of", path),
+        FileView::Blame { path, .. } => ("Blame of", path),
+    };
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(10, 6))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.weak(title);
+                ui.label(RichText::new(path).strong());
+                if let FileView::Blame { rev, .. } = view {
+                    ui.weak(match rev {
+                        Some(rev) => format!("at {}", short(rev)),
+                        None => "in the working copy".into(),
+                    });
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Close").on_hover_text("Esc").clicked() {
+                        acts.push(Action::CloseFileView);
+                    }
+                    match view {
+                        FileView::History { path, .. } if ui.button("Blame").clicked() => {
+                            acts.push(Action::Blame(path.clone(), None));
+                        }
+                        FileView::Blame { path, .. } if ui.button("History").clicked() => {
+                            acts.push(Action::FileHistory(path.clone()));
+                        }
+                        _ => {}
+                    }
+                });
+            });
+        });
+    ui.separator();
+
+    match view {
+        FileView::History { commits, .. } => match commits {
+            None => {
+                ui.centered_and_justified(|ui| ui.spinner());
+            }
+            Some(Err(e)) => {
+                ui.colored_label(ui.visuals().error_fg_color, e);
+            }
+            Some(Ok(commits)) => history(ui, repo, commits, acts),
+        },
+        FileView::Blame { lines, .. } => match lines {
+            None => {
+                ui.centered_and_justified(|ui| ui.spinner());
+            }
+            Some(Err(e)) => {
+                ui.colored_label(ui.visuals().error_fg_color, e);
+            }
+            Some(Ok(lines)) => blame(ui, repo, lines, acts),
+        },
+    }
+}
+
+fn history(ui: &mut egui::Ui, repo: &Repo, commits: &[crate::git::FileCommit], acts: &mut Vec<Action>) {
+    if commits.is_empty() {
+        ui.add_space(20.0);
+        ui.vertical_centered(|ui| ui.weak("No commits touch this file"));
+        return;
+    }
+    let selected = match &repo.selection {
+        Selection::Commit(hash) => Some(hash.as_str()),
+        Selection::Wip => None,
+    };
+    ui.spacing_mut().item_spacing.y = 0.0;
+    egui::ScrollArea::vertical()
+        .auto_shrink(false)
+        .id_salt("file-history")
+        .show_rows(ui, ROW, commits.len(), |ui, range| {
+            for commit in &commits[range] {
+                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                let painter = ui.painter_at(rect);
+                let visuals = ui.visuals();
+                if selected == Some(commit.hash.as_str()) {
+                    painter.rect_filled(rect, 0.0, visuals.selection.bg_fill);
+                } else if resp.hovered() {
+                    painter.rect_filled(rect, 0.0, visuals.widgets.hovered.weak_bg_fill);
+                }
+                let cy = rect.center().y;
+                let weak = visuals.weak_text_color();
+                let font = FontId::proportional(13.0);
+                painter.text(
+                    pos2(rect.left() + 10.0, cy),
+                    Align2::LEFT_CENTER,
+                    short(&commit.hash),
+                    FontId::monospace(12.0),
+                    weak,
+                );
+                let message = Rect::from_min_max(
+                    pos2(rect.left() + 80.0, rect.top()),
+                    pos2(rect.right() - 300.0, rect.bottom()),
+                );
+                painter.with_clip_rect(message).text(
+                    pos2(message.left(), cy),
+                    Align2::LEFT_CENTER,
+                    &commit.subject,
+                    font.clone(),
+                    visuals.strong_text_color(),
+                );
+                let author = Rect::from_min_max(
+                    pos2(rect.right() - 290.0, rect.top()),
+                    pos2(rect.right() - 130.0, rect.bottom()),
+                );
+                painter.with_clip_rect(author).text(
+                    pos2(author.left(), cy),
+                    Align2::LEFT_CENTER,
+                    &commit.author,
+                    font.clone(),
+                    weak,
+                );
+                painter.text(
+                    pos2(rect.right() - 10.0, cy),
+                    Align2::RIGHT_CENTER,
+                    &commit.date,
+                    font,
+                    weak,
+                );
+                if resp.clicked() {
+                    acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
+                    acts.push(Action::Diff(DiffTarget::Commit {
+                        hash: commit.hash.clone(),
+                        file: commit.file.clone(),
+                    }));
+                }
+                resp.on_hover_text("Click to see this version's changes. Close the diff to come back here.");
+            }
+        });
+}
+
+fn blame(ui: &mut egui::Ui, repo: &Repo, lines: &[crate::git::BlameLine], acts: &mut Vec<Action>) {
+    let font = FontId::monospace(12.5);
+    let char_w = ui
+        .painter()
+        .layout_no_wrap("0000000000".into(), font.clone(), Color32::WHITE)
+        .size()
+        .x
+        / 10.0;
+    let gutter = 230.0;
+    let numbers = char_w * 6.0;
+    let selected = match &repo.selection {
+        Selection::Commit(hash) => Some(hash.as_str()),
+        Selection::Wip => None,
+    };
+    let shade = ui.visuals().faint_bg_color;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    egui::ScrollArea::both()
+        .auto_shrink(false)
+        .id_salt("blame")
+        .show_rows(ui, LINE, lines.len(), |ui, range| {
+            let mut group = range.start.checked_sub(1).map(|i| lines[i].hash.as_str());
+            let mut odd = lines[..range.start]
+                .windows(2)
+                .filter(|w| w[0].hash != w[1].hash)
+                .count()
+                % 2
+                == 1;
+            for (offset, line) in lines[range.clone()].iter().enumerate() {
+                let number = range.start + offset + 1;
+                let starts_group = group != Some(line.hash.as_str());
+                if starts_group && group.is_some() {
+                    odd = !odd;
+                }
+                group = Some(line.hash.as_str());
+                let width = ui
+                    .available_width()
+                    .max(gutter + numbers + 40.0 + line.text.len() as f32 * char_w);
+                let (rect, resp) = ui.allocate_exact_size(vec2(width, LINE), Sense::click());
+                let painter = ui.painter_at(rect);
+                let visuals = ui.visuals();
+                let gutter_rect = Rect::from_min_size(rect.min, vec2(gutter, LINE));
+                if selected == Some(line.hash.as_str()) {
+                    painter.rect_filled(rect, 0.0, visuals.selection.bg_fill.gamma_multiply(0.5));
+                } else if odd {
+                    painter.rect_filled(rect, 0.0, shade);
+                }
+                let cy = rect.center().y;
+                let weak = visuals.weak_text_color();
+                if starts_group {
+                    let uncommitted = line.hash.chars().all(|c| c == '0');
+                    let label = if uncommitted {
+                        "Not committed yet".to_string()
+                    } else {
+                        format!("{}  {}  {}", short(&line.hash), line.date, line.author)
+                    };
+                    painter.with_clip_rect(gutter_rect.shrink2(vec2(8.0, 0.0))).text(
+                        pos2(rect.left() + 8.0, cy),
+                        Align2::LEFT_CENTER,
+                        label,
+                        FontId::proportional(12.0),
+                        visuals.text_color(),
+                    );
+                }
+                painter.text(
+                    pos2(rect.left() + gutter + numbers, cy),
+                    Align2::RIGHT_CENTER,
+                    number.to_string(),
+                    font.clone(),
+                    weak,
+                );
+                let text = line.text.replace('\t', "    ");
+                painter.text(
+                    pos2(rect.left() + gutter + numbers + 16.0, cy),
+                    Align2::LEFT_CENTER,
+                    text,
+                    font.clone(),
+                    visuals.text_color(),
+                );
+                let uncommitted = line.hash.chars().all(|c| c == '0');
+                if resp.clicked() && !uncommitted {
+                    acts.push(Action::Select(Selection::Commit(line.hash.clone())));
+                }
+                if ui.rect_contains_pointer(gutter_rect) && !uncommitted {
+                    resp.on_hover_text(format!("{}\n{} · {}", line.summary, line.author, line.date));
+                }
+            }
+        });
+}

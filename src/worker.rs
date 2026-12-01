@@ -3,7 +3,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui;
 
-use crate::git::{CommitDetail, Diff, DiffTarget, Snapshot};
+use crate::git::{BlameLine, CommitDetail, Diff, DiffTarget, FileCommit, Snapshot};
 
 pub enum Msg {
     Snapshot(PathBuf, u64, Result<Snapshot, String>),
@@ -13,6 +13,8 @@ pub enum Msg {
     Cloned(Result<PathBuf, String>),
     Scanned(Vec<PathBuf>),
     FileSearch(PathBuf, String, Vec<String>),
+    FileHistory(PathBuf, String, Result<Vec<FileCommit>, String>),
+    Blame(PathBuf, String, Result<Vec<BlameLine>, String>),
     Askpass(crate::askpass::Request),
 }
 
