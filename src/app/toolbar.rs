@@ -54,15 +54,25 @@ impl GitMe {
                         let pull = hint(
                             ui.button("Pull"),
                             "Pull",
-                            &format!("Fetch the upstream of {branch} and merge its new commits into your working copy."),
+                            &format!(
+                                "Fetch the upstream of {branch} and bring its new commits into your working copy.\nRight-click to choose merge or rebase."
+                            ),
                             Some("git pull"),
                         );
                         if pull.clicked() {
                             acts.push(git_action(&["pull"]));
                         }
+                        pull.context_menu(|ui| {
+                            if ui.button("Pull with merge").clicked() {
+                                acts.push(git_action(&["pull", "--no-rebase"]));
+                            }
+                            if ui.button("Pull with rebase").clicked() {
+                                acts.push(git_action(&["pull", "--rebase"]));
+                            }
+                        });
                         let push_text = match upstream.and_then(|r| r.upstream.as_deref()) {
-                            Some(up) => format!("Upload your commits on {branch} to {up}."),
-                            None => format!("Publish {branch} to the remote and set it as the upstream."),
+                            Some(up) => format!("Upload your commits on {branch} to {up}.\nRight-click to force push."),
+                            None => format!("Publish {branch} to the remote and set it as the upstream.\nRight-click to force push."),
                         };
                         let push = hint(
                             ui.add_enabled(snap.branch.is_some(), egui::Button::new("Push")),

@@ -54,7 +54,8 @@ every month. GitMe is a single native binary written in Rust:
   and **Test connection** lists the ones your endpoint offers
 - Colored diffs with line numbers for commits, staged and unstaged changes, unified or side by side,
   with the changed words inside each edited line highlighted
-- Fetch, pull and push (sets the upstream for new branches automatically). When git needs a username,
+- Fetch, pull and push (sets the upstream for new branches automatically). Right-click **Pull** to merge
+  or rebase, and a branch to set or remove its upstream. When git needs a username,
   password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still
   works as usual
 - Checkout, create, rename, delete, merge and rebase branches from a right-click menu

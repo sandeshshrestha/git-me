@@ -147,6 +147,32 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 done = buttons(ui, "Rename", valid)
                     .map(|ok| ok.then(|| Action::Git(vec!["branch".into(), "-m".into(), from.clone(), name])));
             }
+            Dialog::Upstream {
+                branch,
+                choice,
+                options,
+            } => {
+                ui.label(RichText::new(format!("Upstream of {branch}")).strong().size(15.0));
+                ui.weak("Pull and Push use this remote branch, and the sidebar shows how far apart they are.");
+                ui.add_space(6.0);
+                egui::ComboBox::from_id_salt("upstream")
+                    .selected_text(choice.as_str())
+                    .width(300.0)
+                    .show_ui(ui, |ui| {
+                        for option in options.iter() {
+                            ui.selectable_value(choice, option.clone(), option);
+                        }
+                    });
+                done = buttons(ui, "Set upstream", !choice.is_empty()).map(|ok| {
+                    ok.then(|| {
+                        Action::Git(vec![
+                            "branch".into(),
+                            format!("--set-upstream-to={choice}"),
+                            branch.clone(),
+                        ])
+                    })
+                });
+            }
             Dialog::Remote { old, name, url } => {
                 let title = match old {
                     Some((old_name, _)) => format!("Edit remote {old_name}"),

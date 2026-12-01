@@ -441,6 +441,9 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
     if current && ui.button("Pull").clicked() {
         acts.push(git_action(&["pull"]));
     }
+    if current && ui.button("Pull with rebase").clicked() {
+        acts.push(git_action(&["pull", "--rebase"]));
+    }
     if ui.button("Push").clicked() {
         acts.push(Action::Push(name.to_string()));
     }
@@ -458,6 +461,34 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
             name: String::new(),
             checkout: true,
         }));
+    }
+    if ui.button("Set upstream…").clicked() {
+        let options: Vec<String> = snap
+            .refs
+            .iter()
+            .filter(|o| o.kind == RefKind::Remote && !o.name.ends_with("/HEAD"))
+            .map(|o| o.name.clone())
+            .collect();
+        let choice = r
+            .upstream
+            .clone()
+            .or_else(|| {
+                options
+                    .iter()
+                    .find(|o| o.split_once('/').is_some_and(|(_, b)| b == name))
+                    .cloned()
+            })
+            .unwrap_or_default();
+        acts.push(Action::Dialog(Dialog::Upstream {
+            branch: name.to_string(),
+            choice,
+            options,
+        }));
+    }
+    if let Some(upstream) = &r.upstream
+        && ui.button(format!("Stop tracking {upstream}")).clicked()
+    {
+        acts.push(git_action(&["branch", "--unset-upstream", name]));
     }
     if ui.button("Rename…").clicked() {
         acts.push(Action::Dialog(Dialog::Rename {

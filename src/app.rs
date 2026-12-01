@@ -72,6 +72,11 @@ enum Dialog {
         from: String,
         name: String,
     },
+    Upstream {
+        branch: String,
+        choice: String,
+        options: Vec<String>,
+    },
     Remote {
         old: Option<(String, String)>,
         name: String,
