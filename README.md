@@ -56,7 +56,8 @@ every month. GitMe is a single native binary written in Rust:
   Open WebUI and others). Enter the endpoint URL and API key under **Settings**; the model is optional
   and **Test connection** lists the ones your endpoint offers
 - Colored diffs with line numbers for commits, staged and unstaged changes, unified or side by side,
-  with the changed words inside each edited line highlighted
+  with the changed words inside each edited line highlighted. Changed PNG, JPEG and GIF images are shown
+  before and after, side by side
 - Fetch, pull and push (sets the upstream for new branches automatically). Right-click **Pull** to merge
   or rebase, and a branch to set or remove its upstream. When git needs a username,
   password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still

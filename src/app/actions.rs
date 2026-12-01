@@ -180,8 +180,19 @@ impl GitMe {
                 repo.picked.clear();
                 repo.anchor = None;
                 let path = repo.path.clone();
+                let ctx = ctx.clone();
                 self.worker.spawn(move || {
-                    let diff = git::diff(&path, &target);
+                    let mut diff = git::diff(&path, &target);
+                    if let Ok(diff) = &mut diff
+                        && let Some(versions) = diff.image_bytes.take()
+                    {
+                        let mut side = 0;
+                        diff.images = Some(versions.map(|bytes| {
+                            side += 1;
+                            let image = crate::avatar::decode(&bytes?)?;
+                            Some(ctx.load_texture(format!("diff-image-{side}"), image, Default::default()))
+                        }));
+                    }
                     Msg::Diff(path, target, diff)
                 });
             }

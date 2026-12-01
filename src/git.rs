@@ -1060,6 +1060,8 @@ impl DiffLine {
 
 #[derive(Default)]
 pub struct Diff {
+    pub image_bytes: Option<[Option<Vec<u8>>; 2]>,
+    pub images: Option<[Option<eframe::egui::TextureHandle>; 2]>,
     pub lines: Vec<DiffLine>,
     pub width: usize,
     pub note: Option<String>,
@@ -1150,13 +1152,53 @@ pub fn diff(repo: &Path, target: &DiffTarget) -> Result<Diff, String> {
         ],
         DiffTarget::Range { from, to, .. } => vec!["diff", "--no-ext-diff", "--no-textconv", from, to],
         DiffTarget::Staged(_) => vec!["diff", "--no-ext-diff", "--no-textconv", "--cached"],
+        DiffTarget::Unstaged(f) if f.code == '?' && is_image(&f.path) => {
+            return Ok(Diff {
+                image_bytes: Some([None, std::fs::read(repo.join(&f.path)).ok()]),
+                ..Diff::default()
+            });
+        }
         DiffTarget::Unstaged(f) if f.code == '?' => return Ok(untracked(&repo.join(&f.path))),
         DiffTarget::Unstaged(_) => vec!["diff", "--no-ext-diff", "--no-textconv"],
     };
     args.push("--");
     args.extend(file.old_path.as_deref());
     args.push(&file.path);
-    Ok(parse_diff(&run(repo, &args)?))
+    let mut diff = parse_diff(&run(repo, &args)?);
+    if is_image(&file.path) {
+        diff.image_bytes = Some(image_versions(repo, target));
+    }
+    Ok(diff)
+}
+
+fn is_image(path: &str) -> bool {
+    let ext = path.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
+    matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif")
+}
+
+fn blob(repo: &Path, spec: &str) -> Option<Vec<u8>> {
+    let out = command(repo, &["cat-file", "blob", spec])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    (out.status.success() && out.stdout.len() <= 64 << 20).then_some(out.stdout)
+}
+
+fn image_versions(repo: &Path, target: &DiffTarget) -> [Option<Vec<u8>>; 2] {
+    let file = target.file();
+    let (path, old) = (&file.path, file.old_path.as_ref().unwrap_or(&file.path));
+    match target {
+        DiffTarget::Commit { hash, .. } => [
+            blob(repo, &format!("{hash}^:{old}")),
+            blob(repo, &format!("{hash}:{path}")),
+        ],
+        DiffTarget::Range { from, to, .. } => [
+            blob(repo, &format!("{from}:{old}")),
+            blob(repo, &format!("{to}:{path}")),
+        ],
+        DiffTarget::Staged(_) => [blob(repo, &format!("HEAD:{old}")), blob(repo, &format!(":{path}"))],
+        DiffTarget::Unstaged(_) => [blob(repo, &format!(":{path}")), std::fs::read(repo.join(path)).ok()],
+    }
 }
 
 fn untracked(path: &Path) -> Diff {

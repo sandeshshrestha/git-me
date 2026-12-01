@@ -84,7 +84,8 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                     if ui.button("Close").on_hover_text("Esc").clicked() {
                         acts.push(Action::CloseDiff);
                     }
-                    let can_split = matches!(diff, Some(Ok(d)) if !d.combined);
+                    let image = matches!(diff, Some(Ok(d)) if d.images.is_some());
+                    let can_split = matches!(diff, Some(Ok(d)) if !d.combined && d.images.is_none());
                     if can_split {
                         let label = if split { "Unified" } else { "Split" };
                         let tip = if split {
@@ -158,7 +159,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                         acts.push(Action::OpenFile(file.path.clone()));
                     }
                     if file.code != '?' {
-                        if file.code != 'D' && ui.button("Blame").clicked() {
+                        if file.code != 'D' && !image && ui.button("Blame").clicked() {
                             let rev = match target {
                                 DiffTarget::Commit { hash, .. } | DiffTarget::Range { to: hash, .. } => {
                                     Some(hash.clone())
@@ -338,6 +339,31 @@ fn char_width(ui: &egui::Ui, font: &FontId) -> f32 {
         / 10.0
 }
 
+fn image_pair(ui: &mut egui::Ui, images: &[Option<egui::TextureHandle>; 2]) {
+    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        ui.add_space(10.0);
+        ui.columns(2, |columns| {
+            for (ui, (title, image)) in columns.iter_mut().zip(["Before", "After"].iter().zip(images)) {
+                ui.vertical_centered(|ui| {
+                    ui.weak(*title);
+                    ui.add_space(6.0);
+                    let Some(texture) = image else {
+                        ui.weak("Not in this version");
+                        return;
+                    };
+                    let size = texture.size_vec2();
+                    let scale = ((ui.available_width() - 20.0) / size.x).min(1.0);
+                    let (rect, _) = ui.allocate_exact_size(size * scale, egui::Sense::hover());
+                    ui.painter().rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
+                    egui::Image::new(texture).paint_at(ui, rect);
+                    ui.add_space(4.0);
+                    ui.weak(format!("{} x {} px", size.x, size.y));
+                });
+            }
+        });
+    });
+}
+
 fn body(
     ui: &mut egui::Ui,
     diff: &Diff,
@@ -347,6 +373,10 @@ fn body(
     anchor: &mut Option<usize>,
     acts: &mut Vec<Action>,
 ) {
+    if let Some(images) = &diff.images {
+        image_pair(ui, images);
+        return;
+    }
     if let Some(note) = &diff.note
         && diff.lines.is_empty()
     {
