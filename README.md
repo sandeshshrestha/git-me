@@ -33,7 +33,8 @@ every month. GitMe is a single native binary written in Rust:
 
 - Search history with `Ctrl/Cmd + F` by message, author, hash or file name, with matches highlighted
   in the graph
-- Commit graph of all branches, remotes and tags, with colored lanes, author avatars and branch labels
+- Commit graph of all branches, remotes and tags, with colored lanes, author avatars (initials, or
+  Gravatar pictures if you turn them on in **Settings**) and branch labels
   that show whether a branch exists locally, on a remote, or both
 - Sidebar with local branches, remote branches, tags and stashes
 - File history (following renames) and blame for any file: right-click it, or use **History** and
@@ -209,8 +210,9 @@ Settings and the list of recent repositories are stored in your user config fold
 - The build workflows pin every third-party action to a full commit hash and check the SHA-256 of
   downloaded build tools.
 - GitMe makes no network requests of its own. The only connections are the fetches, pulls, pushes and
-  clones you start, made by your own git, and, if you set it up, the AI endpoint you choose, which is
-  contacted only when you click the generate button.
+  clones you start, made by your own git, and two opt-in features: the AI endpoint you choose, contacted
+  only when you click the generate button, and Gravatar, which receives a SHA-256 hash of each visible
+  author's email address when author pictures are turned on. Pictures are cached for a week.
 - AI requests go over HTTPS (plain HTTP only to a model on your own computer) through the system
   `curl`, with the API key passed on standard input so it never shows up in process listings. The key
   is stored in GitMe's settings file, which only your user account can read.

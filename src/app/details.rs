@@ -1,6 +1,7 @@
 use eframe::egui::{self, Align2, Color32, FontId, Key, Modifiers, Rect, RichText, Sense, pos2, vec2};
 
 use super::{Action, Repo, Selection, confirm, git_action, icons};
+use crate::avatar::Avatars;
 use crate::git::{DiffTarget, FileChange, RepoState};
 
 pub fn status_color(code: char) -> Color32 {
@@ -109,14 +110,14 @@ fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, en
     clicked
 }
 
-pub fn show(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, acts: &mut Vec<Action>) {
+pub fn show(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, avatars: &Avatars, acts: &mut Vec<Action>) {
     match repo.selection.clone() {
         Selection::Wip => working_tree(ui, repo, busy, ai_ready, acts),
-        Selection::Commit(hash) => commit(ui, repo, &hash, busy, acts),
+        Selection::Commit(hash) => commit(ui, repo, &hash, busy, avatars, acts),
     }
 }
 
-fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, acts: &mut Vec<Action>) {
+fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &Avatars, acts: &mut Vec<Action>) {
     let Repo {
         detail, editing, diff, ..
     } = repo;
@@ -190,7 +191,16 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, acts: &mut
                 });
                 ui.end_row();
                 ui.weak("Author");
-                ui.label(&detail.author);
+                ui.horizontal(|ui| {
+                    let email = detail
+                        .author
+                        .rsplit_once('<')
+                        .map_or("", |(_, e)| e.trim_end_matches('>'));
+                    if let Some(picture) = avatars.get(email) {
+                        ui.add(egui::Image::new((picture.id(), vec2(20.0, 20.0))).corner_radius(5.0));
+                    }
+                    ui.label(&detail.author);
+                });
                 ui.end_row();
                 ui.weak("Date");
                 ui.label(&detail.date);

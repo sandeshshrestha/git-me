@@ -3,6 +3,7 @@
 mod ai;
 mod app;
 mod askpass;
+mod avatar;
 mod git;
 mod graph;
 mod launch;

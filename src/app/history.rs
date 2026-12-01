@@ -4,6 +4,7 @@ use eframe::egui::{
 };
 
 use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, short};
+use crate::avatar::Avatars;
 use crate::git::{Commit, RefKind};
 use crate::graph::Row;
 
@@ -56,7 +57,7 @@ impl Columns {
     }
 }
 
-pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
+pub fn show(ui: &mut egui::Ui, repo: &mut Repo, avatars: &Avatars, acts: &mut Vec<Action>) {
     let wip = repo.wip_rows();
     let commits = repo.snap.commits.len();
     let total = wip + commits + usize::from(repo.snap.more);
@@ -95,7 +96,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
                     acts.push(Action::Select(Selection::Wip));
                 }
             } else if i - wip < commits {
-                commit_row(ui, rect, &resp, &cols, view, i - wip, acts);
+                commit_row(ui, &resp, &cols, view, avatars, i - wip, acts);
             } else if ui
                 .put(rect.shrink(4.0), egui::Button::new("Load more commits"))
                 .clicked()
@@ -269,13 +270,26 @@ fn avatar_color(name: &str) -> Color32 {
     Color32::from(egui::ecolor::Hsva::new((hash % 360) as f32 / 360.0, 0.45, 0.55, 1.0))
 }
 
-fn draw_node(painter: &Painter, center: Pos2, color: Color32, commit: &Commit, bg: Color32) {
+fn draw_node(
+    painter: &Painter,
+    center: Pos2,
+    color: Color32,
+    commit: &Commit,
+    bg: Color32,
+    picture: Option<&egui::TextureHandle>,
+) {
     if commit.parents.len() > 1 {
         painter.circle_filled(center, 5.5, bg);
         painter.circle_stroke(center, 5.0, Stroke::new(2.0, color));
         return;
     }
     let tile = Rect::from_center_size(center, vec2(21.0, 21.0));
+    if let Some(picture) = picture {
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        painter.add(egui::epaint::RectShape::filled(tile, 7.0, Color32::WHITE).with_texture(picture.id(), uv));
+        painter.rect_stroke(tile, 7.0, Stroke::new(2.0, color), egui::StrokeKind::Outside);
+        return;
+    }
     painter.rect_filled(tile, 7.0, avatar_color(&commit.author));
     painter.rect_stroke(tile, 7.0, Stroke::new(2.0, color), egui::StrokeKind::Outside);
     painter.text(
@@ -435,13 +449,14 @@ fn ref_pill(painter: &Painter, left: f32, cy: f32, label: &Label, color: Color32
 
 fn commit_row(
     ui: &mut egui::Ui,
-    rect: Rect,
     resp: &egui::Response,
     cols: &Columns,
     repo: &Repo,
+    avatars: &Avatars,
     index: usize,
     acts: &mut Vec<Action>,
 ) {
+    let rect = resp.rect;
     let commit = &repo.snap.commits[index];
     let row = &repo.snap.graph[index];
     let selected =
@@ -528,7 +543,14 @@ fn commit_row(
         );
         graph.line_segment([node + vec2(-4.0, 3.0), node + vec2(4.0, 3.0)], Stroke::new(1.5, color));
     } else {
-        draw_node(&graph, node, color, commit, ui.visuals().panel_fill);
+        draw_node(
+            &graph,
+            node,
+            color,
+            commit,
+            ui.visuals().panel_fill,
+            avatars.get(&commit.email),
+        );
     }
 
     let visuals = ui.visuals();

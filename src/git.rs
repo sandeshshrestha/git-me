@@ -8,7 +8,7 @@ use crate::graph::{self, Row};
 use crate::settings::Hidden;
 
 const DATE_FORMAT: &str = "--date=format-local:%Y-%m-%d %H:%M";
-const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ad%x1f%s%x1f%b%x1e";
+const LOG_FORMAT: &str = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%ad%x1f%s%x1f%b%x1e";
 const REF_FORMAT: &str = "--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)%1f%(upstream:track)";
 
 fn command<S: AsRef<OsStr>>(dir: &Path, args: &[S]) -> Command {
@@ -84,6 +84,7 @@ pub struct Commit {
     pub hash: String,
     pub parents: Vec<String>,
     pub author: String,
+    pub email: String,
     pub date: String,
     pub subject: String,
     pub body: String,
@@ -396,12 +397,13 @@ fn parse_stashes(out: &str) -> Vec<Stash> {
 fn parse_log(out: &str) -> Vec<Commit> {
     out.split('\x1e')
         .filter_map(|record| {
-            let mut f = record.trim_start_matches('\n').splitn(6, '\x1f');
+            let mut f = record.trim_start_matches('\n').splitn(7, '\x1f');
             let hash = f.next().filter(|h| !h.is_empty())?.to_string();
             Some(Commit {
                 hash,
                 parents: f.next()?.split_whitespace().map(String::from).collect(),
                 author: f.next()?.to_string(),
+                email: f.next()?.to_string(),
                 date: f.next()?.to_string(),
                 subject: f.next()?.to_string(),
                 body: f

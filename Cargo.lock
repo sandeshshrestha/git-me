@@ -794,6 +794,7 @@ version = "0.3.0"
 dependencies = [
  "dirs",
  "eframe",
+ "image",
  "notify",
  "rfd",
  "serde",

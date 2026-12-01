@@ -80,6 +80,7 @@ pub struct Settings {
     pub theme: Theme,
     pub hidden: HashMap<PathBuf, Hidden>,
     pub ai: Ai,
+    pub gravatar: bool,
 }
 
 fn file() -> Option<PathBuf> {

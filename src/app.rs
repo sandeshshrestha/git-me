@@ -18,6 +18,7 @@ use notify::Watcher;
 
 use crate::ai;
 use crate::askpass;
+use crate::avatar::Avatars;
 use crate::git::{self, CommitDetail, Diff, DiffTarget, RefKind, RepoState, Snapshot};
 use crate::launch;
 use crate::scan;
@@ -60,6 +61,7 @@ enum Action {
     SetMarks(BTreeSet<String>),
     OpenSearch,
     Generate,
+    SetGravatar(bool),
     Reword(String, String),
     OpenSettings,
     TestAi(Ai),
@@ -81,6 +83,7 @@ enum Dialog {
         theme: Theme,
         ai: Ai,
         show_key: bool,
+        gravatar: bool,
         test: Option<Result<String, String>>,
         models: Vec<String>,
     },
@@ -220,6 +223,7 @@ pub struct GitMe {
     focused: bool,
     restoring: bool,
     prompts: VecDeque<askpass::Request>,
+    avatars: Avatars,
     secret: String,
 }
 
@@ -300,8 +304,11 @@ impl GitMe {
     pub fn new(cc: &eframe::CreationContext) -> Self {
         let settings = Settings::load();
         apply_theme(&cc.egui_ctx, settings.theme);
+        let worker = Worker::new(cc.egui_ctx.clone());
+        let avatars = Avatars::new(worker.sender(), cc.egui_ctx.clone(), settings.gravatar);
         let mut app = Self {
-            worker: Worker::new(cc.egui_ctx.clone()),
+            worker,
+            avatars,
             git_version: git::version(),
             settings,
             repo: None,
@@ -638,6 +645,7 @@ impl GitMe {
                         }));
                     }
                 }
+                Msg::Avatar(email, image) => self.avatars.loaded(ctx, email, image),
                 Msg::Reworded(path, result) => {
                     self.busy = None;
                     let active = self.repo.as_ref().is_some_and(|r| r.path == path);
@@ -869,11 +877,17 @@ impl GitMe {
                     Msg::Reworded(path, result)
                 });
             }
+            Action::SetGravatar(on) => {
+                self.settings.gravatar = on;
+                self.avatars.enabled = on;
+                self.settings.save();
+            }
             Action::OpenSettings => {
                 self.dialog = Some(Dialog::Settings {
                     theme: self.settings.theme,
                     ai: self.settings.ai.clone(),
                     show_key: false,
+                    gravatar: self.settings.gravatar,
                     test: None,
                     models: Vec::new(),
                 });
@@ -1563,7 +1577,9 @@ impl eframe::App for GitMe {
                 .resizable(true)
                 .default_size(340.0)
                 .min_size(260.0)
-                .show(ui, |ui| details::show(ui, repo, busy, ai_ready, &mut acts));
+                .show(ui, |ui| {
+                    details::show(ui, repo, busy, ai_ready, &self.avatars, &mut acts)
+                });
             egui::CentralPanel::default()
                 .frame(egui::Frame::central_panel(ui.style()).inner_margin(0))
                 .show(ui, |ui| {
@@ -1572,7 +1588,7 @@ impl eframe::App for GitMe {
                     } else if repo.file_view.is_some() {
                         file_view::show(ui, repo, &mut acts);
                     } else {
-                        history::show(ui, repo, &mut acts);
+                        history::show(ui, repo, &self.avatars, &mut acts);
                     }
                 });
         } else {

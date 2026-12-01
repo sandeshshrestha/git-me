@@ -148,6 +148,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 show_key,
                 test,
                 models,
+                gravatar,
             } => {
                 ui.set_width(560.0);
                 ui.label(RichText::new("Settings").strong().size(15.0));
@@ -165,6 +166,15 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                         }
                     }
                 });
+                ui.add_space(14.0);
+                ui.label(RichText::new("Author pictures").strong());
+                if ui.checkbox(gravatar, "Show author pictures from Gravatar").changed() {
+                    acts.push(Action::SetGravatar(*gravatar));
+                }
+                ui.weak(
+                    "Sends a SHA-256 hash of each author's email address to gravatar.com. Pictures are cached \
+                     for a week, and authors without one keep their initials.",
+                );
                 ui.add_space(14.0);
                 ui.label(RichText::new("AI commit messages").strong());
                 ui.weak(

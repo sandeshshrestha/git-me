@@ -19,6 +19,7 @@ pub enum Msg {
     AiTest(Result<(String, Vec<String>), String>),
     Generated(PathBuf, Result<String, String>),
     Reworded(PathBuf, Result<String, String>),
+    Avatar(String, Option<egui::ColorImage>),
 }
 
 pub struct Worker {
