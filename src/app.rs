@@ -1516,6 +1516,7 @@ impl GitMe {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.weak(self.git_version.as_deref().unwrap_or("git not found"));
+                    ui.weak(concat!("GitMe ", env!("CARGO_PKG_VERSION"), " ·"));
                 });
             });
         });
