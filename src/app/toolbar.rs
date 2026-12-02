@@ -192,9 +192,8 @@ impl GitMe {
     }
 
     pub(super) fn repo_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Action>) {
-        let small = |text: &str| egui::Button::new(RichText::new(text).size(12.5));
         if hint(
-            ui.add(small(tr("Settings"))),
+            icons::button(ui, true, icons::gear),
             tr("Settings"),
             tr("Theme, AI commit messages and keyboard shortcuts."),
             None,
@@ -205,7 +204,7 @@ impl GitMe {
         }
         ui.separator();
         if hint(
-            ui.add(small(tr("New"))),
+            icons::button(ui, true, icons::new_repo),
             tr("New repository"),
             tr("Create an empty Git repository in a folder."),
             Some("git init"),
@@ -215,7 +214,7 @@ impl GitMe {
             acts.push(Action::InitRepo);
         }
         if hint(
-            ui.add(small(tr("Clone"))),
+            icons::button(ui, true, icons::clone),
             tr("Clone repository"),
             tr("Download a repository from a URL."),
             Some("git clone"),
@@ -228,7 +227,7 @@ impl GitMe {
             }));
         }
         if hint(
-            ui.add(small(tr("Open"))),
+            icons::button(ui, true, icons::folder),
             tr("Open repository"),
             tr("Pick a folder to open in a new tab. Ctrl+P finds repositories for you."),
             None,

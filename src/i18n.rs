@@ -651,7 +651,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("Model", "Model", "Modell"),
     ("Move through commits", "Gå gennem commits", "Gå igenom commits"),
     ("Name", "Navn", "Namn"),
-    ("New", "Ny", "Ny"),
     ("New branch", "Ny gren", "Ny gren"),
     ("New branch at {commit}", "Ny gren ved {commit}", "Ny gren vid {commit}"),
     ("New branch from here…", "Ny gren herfra…", "Ny gren härifrån…"),
@@ -729,7 +728,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Kun for repositories, du stoler på",
         "Bara för repon du litar på",
     ),
-    ("Open", "Åbn", "Öppna"),
     (
         "Open a merge or pull request for what you pushed:",
         "Opret en merge- eller pull-request for det, du har pushet:",

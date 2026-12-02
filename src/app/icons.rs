@@ -1,7 +1,7 @@
 use std::f32::consts::PI;
 
 use eframe::egui::epaint::CubicBezierShape;
-use eframe::egui::{Color32, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, vec2};
+use eframe::egui::{Color32, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, vec2};
 
 pub fn check(p: &Painter, c: Pos2, color: Color32) {
     let points = vec![c + vec2(-4.0, 0.2), c + vec2(-1.2, 3.0), c + vec2(4.0, -3.2)];
@@ -196,4 +196,54 @@ pub fn undo(p: &Painter, c: Pos2, color: Color32) {
     p.add(Shape::line(hook, stroke));
     let tip = vec![c + vec2(-2.5, -5.5), c + vec2(-5.5, -2.5), c + vec2(-2.5, 0.5)];
     p.add(Shape::line(tip, stroke));
+}
+
+pub fn folder(p: &Painter, c: Pos2, color: Color32) {
+    let points = [
+        vec2(-7.0, -5.5),
+        vec2(-2.0, -5.5),
+        vec2(0.0, -3.5),
+        vec2(7.0, -3.5),
+        vec2(7.0, 5.5),
+        vec2(-7.0, 5.5),
+    ];
+    p.add(Shape::closed_line(
+        points.iter().map(|v| c + *v).collect(),
+        Stroke::new(1.5, color),
+    ));
+}
+
+pub fn clone(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.line_segment([c + vec2(0.0, -7.0), c + vec2(0.0, 2.5)], stroke);
+    head(p, c + vec2(0.0, 2.5), 1.0, stroke);
+    let tray = vec![
+        c + vec2(-6.5, 1.5),
+        c + vec2(-6.5, 6.5),
+        c + vec2(6.5, 6.5),
+        c + vec2(6.5, 1.5),
+    ];
+    p.add(Shape::line(tray, stroke));
+}
+
+pub fn new_repo(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.rect_stroke(
+        Rect::from_center_size(c, vec2(13.0, 13.0)),
+        3.0,
+        stroke,
+        StrokeKind::Middle,
+    );
+    p.line_segment([c + vec2(-3.0, 0.0), c + vec2(3.0, 0.0)], stroke);
+    p.line_segment([c + vec2(0.0, -3.0), c + vec2(0.0, 3.0)], stroke);
+}
+
+pub fn gear(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.circle_stroke(c, 2.2, stroke);
+    p.circle_stroke(c, 5.0, stroke);
+    for i in 0..8 {
+        let dir = Vec2::angled(i as f32 * PI / 4.0);
+        p.line_segment([c + dir * 5.0, c + dir * 7.2], Stroke::new(2.2, color));
+    }
 }
