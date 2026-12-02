@@ -64,135 +64,157 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
         .inner_margin(egui::Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(file.code.to_string())
-                        .monospace()
-                        .strong()
-                        .color(status_color(file.code)),
-                );
-                ui.label(RichText::new(&file.path).strong());
-                match target {
-                    DiffTarget::Commit { hash, .. } => {
-                        let link = RichText::new(super::short(hash)).monospace();
-                        if ui.link(link).on_hover_text(tr("Show in the graph")).clicked() {
-                            acts.push(Action::Jump(hash.clone()));
-                        }
-                    }
-                    _ => {
-                        ui.weak(match target {
-                            DiffTarget::Range { from, to, .. } => trf(
-                                "{from} to {to}",
-                                &[("from", super::short(from)), ("to", super::short(to))],
-                            ),
-                            DiffTarget::Staged(_) => tr("staged").into(),
-                            DiffTarget::Unstaged(_) => tr("unstaged").into(),
-                            DiffTarget::Commit { .. } => unreachable!(),
-                        });
-                    }
-                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(tr("Close")).on_hover_text("Esc").clicked() {
-                        acts.push(Action::CloseDiff);
-                    }
-                    let image = matches!(diff, Some(Ok(d)) if d.images.is_some());
-                    let can_split = matches!(diff, Some(Ok(d)) if !d.combined && d.images.is_none());
-                    if can_split {
-                        let label = if split { tr("Unified") } else { tr("Split") };
-                        let tip = if split {
-                            tr("Show changes in one column")
-                        } else {
-                            tr("Show old and new side by side")
-                        };
-                        if ui.button(label).on_hover_text(tip).clicked() {
-                            acts.push(Action::SetSplit(!split));
+                    ui.scope(|ui| {
+                        if ui.button(tr("Close")).on_hover_text("Esc").clicked() {
+                            acts.push(Action::CloseDiff);
                         }
-                    }
-                    if let (Some(Ok(diff)), false) = (diff, picked.is_empty()) {
-                        let n = picked.len();
-                        let count = n.to_string();
-                        let count = [("count", count.as_str())];
-                        let lines = |one: &str, many: String| if n == 1 { one.to_string() } else { many };
-                        if ui.button(tr("Clear")).clicked() {
-                            picked.clear();
-                        }
-                        if mode == Mode::Stage
-                            && ui
-                                .button(lines(tr("Discard 1 line"), trf("Discard {count} lines", &count)))
-                                .clicked()
-                        {
-                            acts.extend(patch_action(diff, picked, mode, true));
-                        }
-                        let label = if mode == Mode::Unstage {
-                            lines(tr("Unstage 1 line"), trf("Unstage {count} lines", &count))
-                        } else {
-                            lines(tr("Stage 1 line"), trf("Stage {count} lines", &count))
-                        };
-                        if ui.button(label).clicked() {
-                            acts.extend(patch_action(diff, picked, mode, false));
-                        }
-                        return;
-                    }
-                    match target {
-                        DiffTarget::Unstaged(f) if f.code == 'U' => {
-                            let path = f.path.as_str();
-                            if ui
-                                .button(tr("Mark resolved"))
-                                .on_hover_text(tr("Stage the file as resolved"))
-                                .clicked()
-                            {
-                                acts.push(git_action(&["add", "--", path]));
-                            }
-                            if ui
-                                .button(tr("Use theirs"))
-                                .on_hover_text(if rebasing {
-                                    tr("Keep the version from your commit being replayed")
-                                } else {
-                                    tr("Take the incoming version")
-                                })
-                                .clicked()
-                            {
-                                acts.push(git_action(&["checkout", "--theirs", "--", path]));
-                            }
-                            if ui
-                                .button(tr("Use ours"))
-                                .on_hover_text(if rebasing {
-                                    tr("Keep the version from the branch you're rebasing onto")
-                                } else {
-                                    tr("Keep the current branch's version")
-                                })
-                                .clicked()
-                            {
-                                acts.push(git_action(&["checkout", "--ours", "--", path]));
-                            }
-                        }
-                        DiffTarget::Unstaged(f) if ui.button(tr("Stage file")).clicked() => {
-                            acts.push(git_action(&["add", "--", &f.path]));
-                        }
-                        DiffTarget::Staged(f) if ui.button(tr("Unstage file")).clicked() => {
-                            let mut args = vec!["reset", "-q", "--"];
-                            args.extend(f.old_path.as_deref());
-                            args.push(&f.path);
-                            acts.push(git_action(&args));
-                        }
-                        _ => {}
-                    }
-                    if ui.button(tr("Open file")).clicked() {
-                        acts.push(Action::OpenFile(file.path.clone()));
-                    }
-                    if file.code != '?' {
-                        if file.code != 'D' && !image && ui.button(tr("Blame")).clicked() {
-                            let rev = match target {
-                                DiffTarget::Commit { hash, .. } | DiffTarget::Range { to: hash, .. } => {
-                                    Some(hash.clone())
-                                }
-                                _ => None,
+                        let image = matches!(diff, Some(Ok(d)) if d.images.is_some());
+                        let can_split = matches!(diff, Some(Ok(d)) if !d.combined && d.images.is_none());
+                        if can_split {
+                            let label = if split { tr("Unified") } else { tr("Split") };
+                            let tip = if split {
+                                tr("Show changes in one column")
+                            } else {
+                                tr("Show old and new side by side")
                             };
-                            acts.push(Action::Blame(file.path.clone(), rev));
+                            if ui.button(label).on_hover_text(tip).clicked() {
+                                acts.push(Action::SetSplit(!split));
+                            }
                         }
-                        if ui.button(tr("History")).clicked() {
-                            acts.push(Action::FileHistory(file.path.clone()));
+                        if let (Some(Ok(diff)), false) = (diff, picked.is_empty()) {
+                            let n = picked.len();
+                            let count = n.to_string();
+                            let count = [("count", count.as_str())];
+                            let lines = |one: &str, many: String| if n == 1 { one.to_string() } else { many };
+                            if ui.button(tr("Clear")).clicked() {
+                                picked.clear();
+                            }
+                            if mode == Mode::Stage
+                                && ui
+                                    .button(lines(tr("Discard 1 line"), trf("Discard {count} lines", &count)))
+                                    .clicked()
+                            {
+                                acts.extend(patch_action(diff, picked, mode, true));
+                            }
+                            let label = if mode == Mode::Unstage {
+                                lines(tr("Unstage 1 line"), trf("Unstage {count} lines", &count))
+                            } else {
+                                lines(tr("Stage 1 line"), trf("Stage {count} lines", &count))
+                            };
+                            if ui.button(label).clicked() {
+                                acts.extend(patch_action(diff, picked, mode, false));
+                            }
+                            return;
+                        }
+                        match target {
+                            DiffTarget::Unstaged(f) if f.code == 'U' => {
+                                let path = f.path.as_str();
+                                if ui
+                                    .button(tr("Mark resolved"))
+                                    .on_hover_text(tr("Stage the file as resolved"))
+                                    .clicked()
+                                {
+                                    acts.push(git_action(&["add", "--", path]));
+                                }
+                                if ui
+                                    .button(tr("Use theirs"))
+                                    .on_hover_text(if rebasing {
+                                        tr("Keep the version from your commit being replayed")
+                                    } else {
+                                        tr("Take the incoming version")
+                                    })
+                                    .clicked()
+                                {
+                                    acts.push(git_action(&["checkout", "--theirs", "--", path]));
+                                }
+                                if ui
+                                    .button(tr("Use ours"))
+                                    .on_hover_text(if rebasing {
+                                        tr("Keep the version from the branch you're rebasing onto")
+                                    } else {
+                                        tr("Keep the current branch's version")
+                                    })
+                                    .clicked()
+                                {
+                                    acts.push(git_action(&["checkout", "--ours", "--", path]));
+                                }
+                            }
+                            DiffTarget::Unstaged(f) if ui.button(tr("Stage file")).clicked() => {
+                                acts.push(git_action(&["add", "--", &f.path]));
+                            }
+                            DiffTarget::Staged(f) if ui.button(tr("Unstage file")).clicked() => {
+                                let mut args = vec!["reset", "-q", "--"];
+                                args.extend(f.old_path.as_deref());
+                                args.push(&f.path);
+                                acts.push(git_action(&args));
+                            }
+                            _ => {}
+                        }
+                        if ui.button(tr("Open file")).clicked() {
+                            acts.push(Action::OpenFile(file.path.clone()));
+                        }
+                        if file.code != '?' {
+                            if file.code != 'D' && !image && ui.button(tr("Blame")).clicked() {
+                                let rev = match target {
+                                    DiffTarget::Commit { hash, .. } | DiffTarget::Range { to: hash, .. } => {
+                                        Some(hash.clone())
+                                    }
+                                    _ => None,
+                                };
+                                acts.push(Action::Blame(file.path.clone(), rev));
+                            }
+                            if ui.button(tr("History")).clicked() {
+                                acts.push(Action::FileHistory(file.path.clone()));
+                            }
+                        }
+                    });
+                    match target {
+                        DiffTarget::Commit { hash, .. } => {
+                            let link = RichText::new(super::short(hash)).monospace();
+                            if ui.link(link).on_hover_text(tr("Show in the graph")).clicked() {
+                                acts.push(Action::Jump(hash.clone()));
+                            }
+                        }
+                        _ => {
+                            ui.weak(match target {
+                                DiffTarget::Range { from, to, .. } => trf(
+                                    "{from} to {to}",
+                                    &[("from", super::short(from)), ("to", super::short(to))],
+                                ),
+                                DiffTarget::Staged(_) => tr("staged").into(),
+                                DiffTarget::Unstaged(_) => tr("unstaged").into(),
+                                DiffTarget::Commit { .. } => unreachable!(),
+                            });
                         }
                     }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(file.code.to_string())
+                                .monospace()
+                                .strong()
+                                .color(status_color(file.code)),
+                        );
+                        let font = egui::TextStyle::Body.resolve(ui.style());
+                        let room = ui.available_width();
+                        let fits = |text: &str| {
+                            ui.painter()
+                                .layout_no_wrap(text.to_string(), font.clone(), Color32::PLACEHOLDER)
+                                .size()
+                                .x
+                                <= room
+                        };
+                        let path = if fits(&file.path) {
+                            file.path.clone()
+                        } else {
+                            file.path
+                                .match_indices('/')
+                                .map(|(i, _)| format!("…{}", &file.path[i..]))
+                                .find(|p| fits(p))
+                                .unwrap_or_else(|| format!("…/{}", file.path.rsplit('/').next().unwrap_or_default()))
+                        };
+                        ui.label(RichText::new(path).strong()).on_hover_text(&file.path);
+                    });
                 });
             });
         });
@@ -323,16 +345,16 @@ fn pick_line(ui: &egui::Ui, diff: &Diff, i: usize, picked: &mut BTreeSet<usize>,
     *anchor = Some(i);
 }
 
-fn hunk_buttons(ui: &mut egui::Ui, rect: Rect, diff: &Diff, i: usize, mode: Mode, acts: &mut Vec<Action>) {
+fn hunk_buttons(ui: &mut egui::Ui, rect: Rect, diff: &Diff, i: usize, mode: Mode, acts: &mut Vec<Action>) -> f32 {
+    let mut right = ui.clip_rect().right() - 6.0;
     if mode == Mode::ReadOnly {
-        return;
+        return right;
     }
     let end = diff.lines[i + 1..]
         .iter()
         .position(|l| l.kind == LineKind::Hunk)
         .map_or(diff.lines.len(), |p| i + 1 + p);
     let hunk: BTreeSet<usize> = (i + 1..end).collect();
-    let mut right = ui.clip_rect().right() - 6.0;
     let mut button = |ui: &mut egui::Ui, label: &str| {
         let area = Rect::from_min_max(pos2(right - 96.0, rect.top() + 1.0), pos2(right, rect.bottom() - 1.0));
         right -= 102.0;
@@ -350,6 +372,7 @@ fn hunk_buttons(ui: &mut egui::Ui, rect: Rect, diff: &Diff, i: usize, mode: Mode
     if mode == Mode::Stage && button(ui, tr("Discard hunk")) {
         acts.extend(patch_action(diff, &hunk, mode, true));
     }
+    right
 }
 
 fn char_width(ui: &egui::Ui, font: &FontId) -> f32 {
@@ -462,7 +485,10 @@ fn body(
                     font.clone(),
                     colors.weak,
                 );
-                let text_area = Rect::from_min_max(pos2(left + gutter, rect.top()), rect.max);
+                let mut text_area = Rect::from_min_max(pos2(left + gutter, rect.top()), rect.max);
+                if line.kind == LineKind::Hunk {
+                    text_area.max.x = text_area.max.x.min(hunk_buttons(ui, rect, diff, i, mode, acts));
+                }
                 let emph = colors.accent(line.kind).gamma_multiply(0.35);
                 draw_text(
                     &painter.with_clip_rect(text_area),
@@ -481,9 +507,6 @@ fn body(
                 };
                 if selectable && resp.clicked() {
                     pick_line(ui, diff, i, picked, anchor);
-                }
-                if line.kind == LineKind::Hunk {
-                    hunk_buttons(ui, rect, diff, i, mode, acts);
                 }
             }
         });
@@ -520,14 +543,14 @@ fn body_split(
                 {
                     let (bg, _, color) = colors.style(LineKind::Hunk);
                     painter.rect_filled(rect, 0.0, bg.unwrap_or_default());
-                    painter.text(
+                    let buttons = hunk_buttons(ui, rect, diff, l, mode, acts);
+                    painter.with_clip_rect(rect.with_max_x(buttons)).text(
                         pos2(rect.left() + 8.0, cy),
                         Align2::LEFT_CENTER,
                         diff.lines[l].text(),
                         font.clone(),
                         color,
                     );
-                    hunk_buttons(ui, rect, diff, l, mode, acts);
                     continue;
                 }
                 for (side, index) in [(0, left), (1, right)] {
