@@ -24,10 +24,17 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                 ui.weak(title);
                 ui.label(RichText::new(path).strong());
                 if let FileView::Blame { rev, .. } = view {
-                    ui.weak(match rev {
-                        Some(rev) => trf("at {commit}", &[("commit", short(rev))]),
-                        None => tr("in the working copy").into(),
-                    });
+                    match rev {
+                        Some(rev) => {
+                            let link = ui.link(trf("at {commit}", &[("commit", short(rev))]));
+                            if link.on_hover_text(tr("Show in the graph")).clicked() {
+                                acts.push(Action::Jump(rev.clone()));
+                            }
+                        }
+                        None => {
+                            ui.weak(tr("in the working copy"));
+                        }
+                    }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(tr("Close")).on_hover_text("Esc").clicked() {
@@ -130,13 +137,14 @@ fn history(ui: &mut egui::Ui, repo: &Repo, commits: &[crate::git::FileCommit], a
                 let cy = rect.center().y;
                 let weak = visuals.weak_text_color();
                 let font = FontId::proportional(13.0);
-                painter.text(
+                let hash = painter.text(
                     pos2(rect.left() + 10.0, cy),
                     Align2::LEFT_CENTER,
                     short(&commit.hash),
                     FontId::monospace(12.0),
-                    weak,
+                    visuals.hyperlink_color,
                 );
+                let on_hash = hash_hovered(ui, &painter, hash);
                 let message = Rect::from_min_max(
                     pos2(rect.left() + 80.0, rect.top()),
                     pos2(rect.right() - 300.0, rect.bottom()),
@@ -167,11 +175,29 @@ fn history(ui: &mut egui::Ui, repo: &Repo, commits: &[crate::git::FileCommit], a
                     weak,
                 );
                 if resp.clicked() {
-                    acts.push(Action::Select(Selection::Commit(commit.hash.clone())));
+                    acts.push(if on_hash {
+                        Action::Jump(commit.hash.clone())
+                    } else {
+                        Action::Select(Selection::Commit(commit.hash.clone()))
+                    });
                 }
-                resp.on_hover_text(tr("Click to see the commit in the sidebar"));
+                resp.on_hover_text(if on_hash {
+                    tr("Show in the graph")
+                } else {
+                    tr("Click to see the commit in the sidebar")
+                });
             }
         });
+}
+
+fn hash_hovered(ui: &egui::Ui, painter: &egui::Painter, hash: Rect) -> bool {
+    if !ui.rect_contains_pointer(hash.expand(2.0)) {
+        return false;
+    }
+    let color = ui.visuals().hyperlink_color;
+    painter.line_segment([hash.left_bottom(), hash.right_bottom()], egui::Stroke::new(1.0, color));
+    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    true
 }
 
 fn blame(ui: &mut egui::Ui, repo: &Repo, lines: &[crate::git::BlameLine], acts: &mut Vec<Action>) {
@@ -227,20 +253,37 @@ fn blame(ui: &mut egui::Ui, repo: &Repo, lines: &[crate::git::BlameLine], acts: 
                 }
                 let cy = rect.center().y;
                 let weak = visuals.weak_text_color();
+                let uncommitted = line.hash.chars().all(|c| c == '0');
+                let mut on_hash = false;
                 if starts_group {
-                    let uncommitted = line.hash.chars().all(|c| c == '0');
-                    let label = if uncommitted {
-                        tr("Not committed yet").to_string()
+                    let gutter_painter = painter.with_clip_rect(gutter_rect.shrink2(vec2(8.0, 0.0)));
+                    let start = pos2(rect.left() + 8.0, cy);
+                    let small = FontId::proportional(12.0);
+                    if uncommitted {
+                        gutter_painter.text(
+                            start,
+                            Align2::LEFT_CENTER,
+                            tr("Not committed yet"),
+                            small,
+                            visuals.text_color(),
+                        );
                     } else {
-                        format!("{}  {}  {}", short(&line.hash), line.date, line.author)
-                    };
-                    painter.with_clip_rect(gutter_rect.shrink2(vec2(8.0, 0.0))).text(
-                        pos2(rect.left() + 8.0, cy),
-                        Align2::LEFT_CENTER,
-                        label,
-                        FontId::proportional(12.0),
-                        visuals.text_color(),
-                    );
+                        let hash = gutter_painter.text(
+                            start,
+                            Align2::LEFT_CENTER,
+                            short(&line.hash),
+                            small.clone(),
+                            visuals.hyperlink_color,
+                        );
+                        gutter_painter.text(
+                            pos2(hash.right(), cy),
+                            Align2::LEFT_CENTER,
+                            format!("  {}  {}", line.date, line.author),
+                            small,
+                            visuals.text_color(),
+                        );
+                        on_hash = hash_hovered(ui, &painter, hash);
+                    }
                 }
                 painter.text(
                     pos2(rect.left() + gutter + numbers, cy),
@@ -257,11 +300,16 @@ fn blame(ui: &mut egui::Ui, repo: &Repo, lines: &[crate::git::BlameLine], acts: 
                     font.clone(),
                     visuals.text_color(),
                 );
-                let uncommitted = line.hash.chars().all(|c| c == '0');
                 if resp.clicked() && !uncommitted {
-                    acts.push(Action::Select(Selection::Commit(line.hash.clone())));
+                    acts.push(if on_hash {
+                        Action::Jump(line.hash.clone())
+                    } else {
+                        Action::Select(Selection::Commit(line.hash.clone()))
+                    });
                 }
-                if ui.rect_contains_pointer(gutter_rect) && !uncommitted {
+                if on_hash {
+                    resp.on_hover_text(tr("Show in the graph"));
+                } else if ui.rect_contains_pointer(gutter_rect) && !uncommitted {
                     resp.on_hover_text(format!("{}\n{} · {}", line.summary, line.author, line.date));
                 }
             }

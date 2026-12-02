@@ -71,15 +71,25 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                         .color(status_color(file.code)),
                 );
                 ui.label(RichText::new(&file.path).strong());
-                ui.weak(match target {
-                    DiffTarget::Commit { hash, .. } => super::short(hash).to_string(),
-                    DiffTarget::Range { from, to, .. } => trf(
-                        "{from} to {to}",
-                        &[("from", super::short(from)), ("to", super::short(to))],
-                    ),
-                    DiffTarget::Staged(_) => tr("staged").into(),
-                    DiffTarget::Unstaged(_) => tr("unstaged").into(),
-                });
+                match target {
+                    DiffTarget::Commit { hash, .. } => {
+                        let link = RichText::new(super::short(hash)).monospace();
+                        if ui.link(link).on_hover_text(tr("Show in the graph")).clicked() {
+                            acts.push(Action::Jump(hash.clone()));
+                        }
+                    }
+                    _ => {
+                        ui.weak(match target {
+                            DiffTarget::Range { from, to, .. } => trf(
+                                "{from} to {to}",
+                                &[("from", super::short(from)), ("to", super::short(to))],
+                            ),
+                            DiffTarget::Staged(_) => tr("staged").into(),
+                            DiffTarget::Unstaged(_) => tr("unstaged").into(),
+                            DiffTarget::Commit { .. } => unreachable!(),
+                        });
+                    }
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(tr("Close")).on_hover_text("Esc").clicked() {
                         acts.push(Action::CloseDiff);

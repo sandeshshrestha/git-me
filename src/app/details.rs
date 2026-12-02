@@ -188,7 +188,10 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
             .show(ui, |ui| {
                 ui.weak(tr("Commit"));
                 ui.horizontal(|ui| {
-                    ui.monospace(detail.hash.get(..10).unwrap_or(&detail.hash));
+                    let hash = RichText::new(detail.hash.get(..10).unwrap_or(&detail.hash)).monospace();
+                    if ui.link(hash).on_hover_text(tr("Show in the graph")).clicked() {
+                        acts.push(Action::Jump(detail.hash.clone()));
+                    }
                     if ui.small_button(tr("Copy")).clicked() {
                         ui.ctx().copy_text(detail.hash.clone());
                     }
@@ -233,7 +236,11 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
                     ui.weak(tr("Parents"));
                     ui.horizontal(|ui| {
                         for parent in &detail.parents {
-                            if ui.link(RichText::new(super::short(parent)).monospace()).clicked() {
+                            if ui
+                                .link(RichText::new(super::short(parent)).monospace())
+                                .on_hover_text(tr("Show in the graph"))
+                                .clicked()
+                            {
                                 acts.push(Action::Jump(parent.clone()));
                             }
                         }

@@ -194,12 +194,18 @@ impl GitMe {
                 }
             }
             Action::Jump(hash) => {
-                if let Some(repo) = &mut self.repo
-                    && let Some(i) = repo.snap.commits.iter().position(|c| c.hash == hash)
-                {
-                    repo.scroll_to = Some((i + repo.wip_rows(), true));
+                let Some(repo) = &mut self.repo else { return };
+                repo.diff = None;
+                repo.file_view = None;
+                let loaded = repo.snap.commits.iter().position(|c| c.hash == hash);
+                match loaded {
+                    Some(i) => repo.scroll_to = Some((i + repo.wip_rows(), true)),
+                    None => repo.seek = Some(hash.clone()),
                 }
                 self.select(Selection::Commit(hash));
+                if loaded.is_none() {
+                    self.apply(ctx, Action::LoadMore);
+                }
             }
             Action::Diff(target) => {
                 let Some(repo) = &mut self.repo else { return };

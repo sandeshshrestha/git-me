@@ -252,6 +252,17 @@ impl GitMe {
                             repo.limit = snap.history.loaded;
                             repo.find();
                             let more = repo.snap.history.more;
+                            let mut seek_more = false;
+                            if let Some(hash) = repo.seek.take() {
+                                match repo.snap.commits.iter().position(|c| c.hash == hash) {
+                                    Some(i) => repo.scroll_to = Some((i + repo.wip_rows(), true)),
+                                    None if more && active => {
+                                        repo.seek = Some(hash);
+                                        seek_more = true;
+                                    }
+                                    None => {}
+                                }
+                            }
                             if let Some(search) = &mut repo.search
                                 && search.seeking
                             {
@@ -266,6 +277,9 @@ impl GitMe {
                                 } else {
                                     search.seeking = false;
                                 }
+                            }
+                            if seek_more {
+                                self.apply(ctx, Action::LoadMore);
                             }
                         }
                         Err(e) => self.error = Some(e),

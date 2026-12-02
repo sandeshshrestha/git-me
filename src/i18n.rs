@@ -925,6 +925,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Visa gammalt och nytt sida vid sida",
     ),
     ("Sign-in cancelled.", "Login annulleret.", "Inloggningen avbröts."),
+    ("Show in the graph", "Vis i grafen", "Visa i grafen"),
     ("Signature", "Signatur", "Signatur"),
     (
         "Signed with a revoked key",
