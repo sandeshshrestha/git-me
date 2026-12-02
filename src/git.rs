@@ -154,12 +154,26 @@ pub fn run_with_progress<S: AsRef<OsStr>>(dir: &Path, args: &[S], report: impl F
     let status = child.wait().map_err(|e| e.to_string())?;
     let out = output.join().unwrap_or_default();
     if status.success() {
-        Ok(out)
+        Ok(out + &errors)
     } else if errors.trim().is_empty() {
         Err(out.trim().to_string())
     } else {
         Err(errors.trim().to_string())
     }
+}
+
+pub fn review_link(output: &str) -> Option<String> {
+    let mut lines = output.lines().filter_map(|l| l.strip_prefix("remote:")).map(str::trim);
+    while let Some(line) = lines.next() {
+        let line = line.to_lowercase();
+        if line.contains("merge request") || line.contains("pull request") {
+            return lines
+                .next()
+                .filter(|url| url.starts_with("https://") && url.chars().all(|c| c.is_ascii_graphic()))
+                .map(String::from);
+        }
+    }
+    None
 }
 
 fn is_progress(line: &str) -> bool {
@@ -1684,6 +1698,28 @@ mod tests {
                 .unwrap()
                 .contains("dirty.txt")
         );
+    }
+
+    #[test]
+    fn finds_the_review_link_in_push_output() {
+        let gitlab = "remote:\nremote: To create a merge request for trac-5612, visit:\nremote:   \
+                      https://git.example.com/shop/-/merge_requests/new?merge_request%5Bsource_branch%5D=trac-5612\n\
+                      remote:\nTo ssh://git.example.com/shop.git\n";
+        assert_eq!(
+            review_link(gitlab).as_deref(),
+            Some("https://git.example.com/shop/-/merge_requests/new?merge_request%5Bsource_branch%5D=trac-5612")
+        );
+        let github = "remote: Create a pull request for 'fix' on GitHub by visiting:\n\
+                      remote:      https://github.com/me/shop/pull/new/fix\n";
+        assert_eq!(
+            review_link(github).as_deref(),
+            Some("https://github.com/me/shop/pull/new/fix")
+        );
+        assert_eq!(
+            review_link("remote: Create a pull request:\nremote: http://insecure.example\n"),
+            None
+        );
+        assert_eq!(review_link("To ssh://git.example.com/shop.git\n"), None);
     }
 
     fn switch_with_changes(name: &str, local_first_line: &str) -> (PathBuf, Result<String, String>) {

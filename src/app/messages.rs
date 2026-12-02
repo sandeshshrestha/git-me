@@ -92,6 +92,11 @@ impl GitMe {
                         }
                         repo.reload_diff =
                             matches!(repo.diff, Some((DiffTarget::Staged(_) | DiffTarget::Unstaged(_), _)));
+                        if let Ok(output) = &result
+                            && let Some(link) = git::review_link(output)
+                        {
+                            repo.review = Some(link);
+                        }
                     }
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
                         let paused = git::repo_state(&repo.git_dir) != RepoState::Clean;

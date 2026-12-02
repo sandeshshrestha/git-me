@@ -333,6 +333,27 @@ impl GitMe {
             });
     }
 
+    pub(super) fn review_banner(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
+        let Some(link) = &repo.review else { return };
+        let mut dismiss = false;
+        egui::Panel::top("review")
+            .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Open a merge or pull request for what you pushed:"));
+                    if ui.link(link.as_str()).clicked() {
+                        acts.push(Action::OpenLink(link.clone()));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        dismiss = ui.button(tr("Dismiss")).clicked();
+                    });
+                });
+            });
+        if dismiss {
+            repo.review = None;
+        }
+    }
+
     pub(super) fn state_banner(ui: &mut egui::Ui, snap: &Snapshot, acts: &mut Vec<Action>) {
         let (what, cont, skip, abort): (&str, &[&str], &[&str], &[&str]) = match snap.state {
             RepoState::Clean => return,

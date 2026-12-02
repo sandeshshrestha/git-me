@@ -10,7 +10,7 @@ pub enum Msg {
     Status(PathBuf, u64, Result<StatusSnapshot, String>),
     Detail(PathBuf, String, Result<CommitDetail, String>),
     Diff(PathBuf, DiffTarget, Result<Diff, String>),
-    Done(PathBuf, Result<(), String>),
+    Done(PathBuf, Result<String, String>),
     Cloned(Result<PathBuf, String>),
     Scanned(Vec<PathBuf>),
     DeepSearch(PathBuf, String, std::collections::HashSet<crate::git::Oid>),

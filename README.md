@@ -63,6 +63,8 @@ every month. GitMe is a single native binary written in Rust:
   or rebase, and a branch to set or remove its upstream. When git needs a username,
   password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still
   works as usual
+- After a push, the link GitLab, GitHub, Gitea or Bitbucket prints for opening a merge or pull request
+  appears in a banner; click it to open the page in your browser
 - Checkout, create, rename, delete, merge and rebase branches from a right-click menu
 - Switching branches takes your uncommitted changes along: GitMe stashes them, switches and brings
   them back, leaving a copy in the stash only if they conflict with the new branch

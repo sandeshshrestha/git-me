@@ -732,6 +732,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Open", "Åbn", "Öppna"),
     (
+        "Open a merge or pull request for what you pushed:",
+        "Opret en merge- eller pull-request for det, du har pushet:",
+        "Skapa en merge- eller pull-request för det du har pushat:",
+    ),
+    (
         "Open a terminal in the repository",
         "Åbn en terminal i repositoriet",
         "Öppna en terminal i repot",

@@ -126,6 +126,7 @@ struct Repo {
     shown_rows: usize,
     view_h: f32,
     busy: Option<Busy>,
+    review: Option<String>,
     fetched: Option<Instant>,
     fetching: bool,
     queue: VecDeque<(Vec<String>, Option<String>)>,
@@ -443,6 +444,7 @@ impl GitMe {
             shown_rows: 0,
             view_h: 0.0,
             busy: None,
+            review: None,
             fetched: None,
             fetching: false,
             queue: VecDeque::new(),
@@ -528,7 +530,7 @@ impl GitMe {
                 None if args[0] == "switch" => git::switch_keeping_changes(&path, &args),
                 None => git::run(&path, &args),
             };
-            Msg::Done(path, result.map(|_| ()))
+            Msg::Done(path, result)
         });
     }
 
@@ -650,6 +652,7 @@ impl eframe::App for GitMe {
         if let Some(repo) = &mut self.repo {
             let busy = repo.busy.is_some();
             Self::state_banner(ui, &repo.snap, &mut acts);
+            Self::review_banner(ui, repo, &mut acts);
             egui::Panel::left("sidebar")
                 .resizable(true)
                 .default_size(220.0)

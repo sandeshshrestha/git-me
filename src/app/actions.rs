@@ -23,6 +23,7 @@ pub(super) enum Action {
     Commit,
     PrefillAmend,
     Push(String),
+    OpenLink(String),
     ForcePush(String),
     LoadMore,
     Refresh,
@@ -551,6 +552,11 @@ impl GitMe {
                 if !editor.is_empty() && editor != self.settings.editor {
                     self.settings.editor = editor;
                     self.settings.save();
+                }
+            }
+            Action::OpenLink(url) => {
+                if let Err(e) = launch::open_file(Path::new(&url)) {
+                    self.error = Some(e);
                 }
             }
             Action::Download => {
