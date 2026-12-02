@@ -108,6 +108,7 @@ pub struct Settings {
     pub check_updates: bool,
     pub update_checked: u64,
     pub latest: String,
+    pub sidebar_hidden: bool,
 }
 
 impl Default for Settings {
@@ -131,6 +132,7 @@ impl Default for Settings {
             check_updates: true,
             update_checked: 0,
             latest: String::new(),
+            sidebar_hidden: false,
         }
     }
 }

@@ -3,6 +3,8 @@ use std::f32::consts::PI;
 use eframe::egui::epaint::CubicBezierShape;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, vec2};
 
+pub type Draw = fn(&Painter, Pos2, Color32);
+
 pub fn check(p: &Painter, c: Pos2, color: Color32) {
     let points = vec![c + vec2(-4.0, 0.2), c + vec2(-1.2, 3.0), c + vec2(4.0, -3.2)];
     p.add(Shape::line(points, Stroke::new(1.8, color)));
@@ -125,13 +127,40 @@ fn head(p: &Painter, tip: Pos2, dir: f32, stroke: Stroke) {
     p.add(Shape::line(points, stroke));
 }
 
+fn cloud_outline(c: Pos2) -> Vec<Pos2> {
+    let mut points: Vec<Pos2> = arc(c + vec2(-4.0, 1.0), 3.0, 90.0, 250.0).collect();
+    points.extend(arc(c + vec2(0.5, -1.5), 4.0, 200.0, 345.0));
+    points.extend(arc(c + vec2(4.5, 1.2), 2.8, 270.0, 450.0));
+    points
+}
+
+pub fn remote(p: &Painter, c: Pos2, color: Color32) {
+    p.add(Shape::closed_line(cloud_outline(c), Stroke::new(1.5, color)));
+}
+
+pub fn sidebar_toggle(p: &Painter, c: Pos2, color: Color32, open: bool) {
+    let stroke = Stroke::new(1.5, color);
+    p.rect_stroke(
+        Rect::from_center_size(c, vec2(16.0, 14.0)),
+        2.5,
+        stroke,
+        StrokeKind::Middle,
+    );
+    p.line_segment([c + vec2(-2.5, -7.0), c + vec2(-2.5, 7.0)], stroke);
+    let dir = if open { 1.0 } else { -1.0 };
+    let chevron = vec![c + vec2(2.0, -2.5), c + vec2(2.0 + 2.5 * dir, 0.0), c + vec2(2.0, 2.5)];
+    let chevron = chevron
+        .into_iter()
+        .map(|q| q + vec2(if open { 0.5 } else { 2.5 }, 0.0))
+        .collect();
+    p.add(Shape::line(chevron, stroke));
+}
+
 pub fn fetch(p: &Painter, c: Pos2, color: Color32) {
     let stroke = Stroke::new(1.5, color);
     let c = c + vec2(0.0, -1.5);
-    let mut outline: Vec<Pos2> = vec![c + vec2(-1.8, 4.0)];
-    outline.extend(arc(c + vec2(-4.0, 1.0), 3.0, 90.0, 250.0));
-    outline.extend(arc(c + vec2(0.5, -1.5), 4.0, 200.0, 345.0));
-    outline.extend(arc(c + vec2(4.5, 1.2), 2.8, 270.0, 450.0));
+    let mut outline = vec![c + vec2(-1.8, 4.0)];
+    outline.extend(cloud_outline(c));
     outline.push(c + vec2(1.8, 4.0));
     p.add(Shape::line(outline, stroke));
     p.line_segment([c + vec2(0.0, -0.5), c + vec2(0.0, 7.5)], stroke);

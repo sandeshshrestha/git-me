@@ -656,15 +656,23 @@ impl eframe::App for GitMe {
         let ai_ready = self.settings.ai.configured();
         let split = self.settings.split_diff;
         let columns = self.settings.columns;
+        let sidebar_hidden = self.settings.sidebar_hidden;
         if let Some(repo) = &mut self.repo {
             let busy = repo.busy.is_some();
             Self::state_banner(ui, &repo.snap, &mut acts);
             Self::review_banner(ui, repo, &mut acts);
             Self::rejected_banner(ui, repo, &mut acts);
-            egui::Panel::left("sidebar")
-                .resizable(true)
-                .default_size(220.0)
-                .show(ui, |ui| sidebar::show(ui, repo, &mut acts));
+            if sidebar_hidden {
+                egui::Panel::left("rail")
+                    .resizable(false)
+                    .exact_size(44.0)
+                    .show(ui, |ui| sidebar::rail(ui, repo, &mut acts));
+            } else {
+                egui::Panel::left("sidebar")
+                    .resizable(true)
+                    .default_size(220.0)
+                    .show(ui, |ui| sidebar::show(ui, repo, &mut acts));
+            }
             egui::Panel::right("details")
                 .resizable(true)
                 .default_size(340.0)

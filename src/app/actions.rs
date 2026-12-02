@@ -47,6 +47,7 @@ pub(super) enum Action {
     SetFetch(u64),
     SetLanguage(crate::i18n::Language),
     Palette,
+    ToggleSidebar,
     Theme(Theme),
     SetMarks(BTreeSet<Oid>),
     OpenSearch,
@@ -141,6 +142,9 @@ impl GitMe {
             }
             if i.consume_shortcut(&command(Key::O)) {
                 acts.push(Action::OpenEditor);
+            }
+            if i.consume_shortcut(&command(Key::B)) {
+                acts.push(Action::ToggleSidebar);
             }
             if i.consume_shortcut(&command(Key::F)) {
                 acts.push(Action::OpenSearch);
@@ -336,6 +340,10 @@ impl GitMe {
             Action::Zoom(zoom) => ctx.set_zoom_factor(zoom),
             Action::SetColumns(columns) => {
                 self.settings.columns = columns;
+                self.settings.save();
+            }
+            Action::ToggleSidebar => {
+                self.settings.sidebar_hidden = !self.settings.sidebar_hidden;
                 self.settings.save();
             }
             Action::SetSplit(split) => {

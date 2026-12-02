@@ -145,6 +145,14 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     };
     let of_kind = |kind| snap.refs.iter().filter(move |r: &&Ref| r.kind == kind);
 
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let hide = icons::button(ui, true, |p, c, color| icons::sidebar_toggle(p, c, color, false));
+            if hide.on_hover_text(tr("Hide sidebar  (Ctrl+B)")).clicked() {
+                acts.push(Action::ToggleSidebar);
+            }
+        });
+    });
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         CollapsingHeader::new(RichText::new(format!("{}  {}", tr("Local"), of_kind(RefKind::Local).count())).strong())
             .default_open(true)
@@ -332,6 +340,34 @@ fn header_eye(ui: &mut egui::Ui, hidden: bool, what: &str) -> bool {
         resp.on_hover_text(tip).clicked()
     })
     .inner
+}
+
+pub fn rail(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
+    let snap = &repo.snap;
+    let count = |kind| snap.refs.iter().filter(|r| r.kind == kind).count();
+    let sections: [(&str, usize, icons::Draw); 4] = [
+        (tr("Local"), count(RefKind::Local), icons::laptop),
+        (tr("Remote"), snap.remotes.len(), icons::remote),
+        (tr("Tags"), count(RefKind::Tag), icons::tag),
+        (tr("Stashes"), snap.stashes.len(), |p, c, color| {
+            icons::stash(p, c, color, false)
+        }),
+    ];
+    ui.vertical_centered(|ui| {
+        let show = icons::button(ui, true, |p, c, color| icons::sidebar_toggle(p, c, color, true));
+        if show.on_hover_text(tr("Show sidebar  (Ctrl+B)")).clicked() {
+            acts.push(Action::ToggleSidebar);
+        }
+        ui.add_space(6.0);
+        for (name, n, draw) in sections {
+            if icons::button(ui, true, draw)
+                .on_hover_text(format!("{name}  {n}"))
+                .clicked()
+            {
+                acts.push(Action::ToggleSidebar);
+            }
+        }
+    });
 }
 
 pub fn stash_menu(ui: &mut egui::Ui, stash: &Stash, acts: &mut Vec<Action>) {

@@ -552,6 +552,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Hide from graph", "Skjul fra grafen", "Dölj från grafen"),
     ("Hide key", "Skjul nøgle", "Dölj nyckel"),
+    (
+        "Hide sidebar  (Ctrl+B)",
+        "Skjul sidepanelet  (Ctrl+B)",
+        "Dölj sidopanelen  (Ctrl+B)",
+    ),
     ("History", "Historik", "Historik"),
     ("History of", "Historik for", "Historik för"),
     (
@@ -916,6 +921,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Show in graph", "Vis i grafen", "Visa i grafen"),
     ("Show key", "Vis nøgle", "Visa nyckel"),
+    (
+        "Show sidebar  (Ctrl+B)",
+        "Vis sidepanelet  (Ctrl+B)",
+        "Visa sidopanelen  (Ctrl+B)",
+    ),
     (
         "Show old and new side by side",
         "Vis gammelt og nyt side om side",
