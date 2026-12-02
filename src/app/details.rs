@@ -1,6 +1,6 @@
 use eframe::egui::{self, Align2, Color32, FontId, Key, Modifiers, Rect, RichText, Sense, pos2, vec2};
 
-use super::{Action, Repo, Selection, confirm, git_action, icons};
+use super::{Action, Repo, Selection, confirm, git_action, icons, theme};
 use crate::avatar::Avatars;
 use crate::git::{DiffTarget, FileChange, RepoState};
 use crate::i18n::{tr, trf};
@@ -28,7 +28,7 @@ pub(super) fn file_row(
     selected: bool,
     button: Option<&str>,
 ) -> (egui::Response, bool) {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
     let hovered = ui.rect_contains_pointer(rect);
     let (fill, text, weak) = {
         let v = ui.visuals();
@@ -48,20 +48,23 @@ pub(super) fn file_row(
     };
     let painter = ui.painter_at(rect);
     if let Some(fill) = fill {
-        painter.rect_filled(rect, 3.0, fill);
+        painter.rect_filled(rect, 6.0, fill);
     }
     let cy = rect.center().y;
+    let color = status_color(file.code);
+    let badge = Rect::from_center_size(pos2(rect.left() + 15.0, cy), vec2(18.0, 18.0));
+    painter.rect_filled(badge, 5.0, color.gamma_multiply(0.18));
     painter.text(
-        pos2(rect.left() + 6.0, cy),
-        Align2::LEFT_CENTER,
+        badge.center(),
+        Align2::CENTER_CENTER,
         status_letter(file.code),
-        FontId::monospace(12.5),
-        status_color(file.code),
+        FontId::new(11.0, egui::FontFamily::Name("semibold".into())),
+        color,
     );
 
     let show_button = hovered && button.is_some();
     let clip = Rect::from_min_max(
-        pos2(rect.left() + 22.0, rect.top()),
+        pos2(rect.left() + 32.0, rect.top()),
         pos2(rect.right() - if show_button { 78.0 } else { 4.0 }, rect.bottom()),
     );
     let path_painter = painter.with_clip_rect(clip);
@@ -105,7 +108,7 @@ pub(super) fn file_row(
 fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, up: bool, enabled: bool) -> bool {
     let mut clicked = false;
     ui.horizontal(|ui| {
-        ui.label(RichText::new(title).strong());
+        ui.label(theme::semibold(title).strong());
         ui.weak(count.to_string());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             clicked = icons::button(ui, enabled, |p, c, color| icons::bar_arrow(p, c, color, up))
@@ -358,9 +361,27 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
                     (false, n) => trf("Commit {count} files", &[("count", &n.to_string())]),
                 };
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let button = ui
-                        .add_enabled(can_commit, egui::Button::new(label))
-                        .on_hover_text(tr("Ctrl+Enter"));
+                    let ink = Color32::from_rgb(12, 20, 36);
+                    let galley = ui.painter().layout_no_wrap(
+                        label,
+                        FontId::new(13.0, egui::FontFamily::Name("semibold".into())),
+                        ink,
+                    );
+                    let sense = if can_commit { Sense::click() } else { Sense::hover() };
+                    let (rect, button) = ui.allocate_exact_size(vec2(galley.size().x + 49.0, 32.0), sense);
+                    let fill = match (can_commit, button.hovered()) {
+                        (false, _) => theme::ACCENT.gamma_multiply(0.35),
+                        (true, true) => theme::ACCENT.gamma_multiply(1.15),
+                        (true, false) => theme::ACCENT,
+                    };
+                    ui.painter().rect_filled(rect, 7.0, fill);
+                    icons::check(ui.painter(), pos2(rect.left() + 21.0, rect.center().y), ink);
+                    ui.painter().galley(
+                        pos2(rect.left() + 33.0, rect.center().y - galley.size().y / 2.0),
+                        galley,
+                        ink,
+                    );
+                    let button = button.on_hover_text(tr("Ctrl+Enter"));
                     let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
                     if button.clicked() || (shortcut && can_commit) {
                         acts.push(Action::Commit);
