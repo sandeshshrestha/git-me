@@ -30,18 +30,12 @@ pub struct Layout {
     next_color: usize,
     pub width: usize,
     pub wip: Option<Oid>,
-    wip_open: bool,
+    pub wip_lane: Option<(usize, usize)>,
 }
 
 impl Layout {
     pub fn new(wip: Option<Oid>) -> Self {
-        Self {
-            lanes: wip.map(|head| vec![Some((head, 0))]).unwrap_or_default(),
-            next_color: usize::from(wip.is_some()),
-            width: usize::from(wip.is_some()),
-            wip,
-            wip_open: wip.is_some(),
-        }
+        Self { wip, ..Self::default() }
     }
 
     pub fn extend(&mut self, commits: &[Commit], rows: &mut Vec<Row>) {
@@ -55,10 +49,7 @@ impl Layout {
             for (i, lane) in self.lanes.iter().enumerate() {
                 if let Some((h, color)) = lane {
                     let to = if *h == hash { found.unwrap_or(i) } else { i };
-                    segs.push(Seg {
-                        dashed: self.wip_open && i == 0,
-                        ..seg(i, to, *color, false)
-                    });
+                    segs.push(seg(i, to, *color, false));
                 }
             }
 
@@ -75,15 +66,9 @@ impl Layout {
                     *lane = None;
                 }
             }
-            if self.wip == Some(hash) {
-                self.wip_open = false;
-            }
             for (i, lane) in self.lanes.iter().enumerate() {
                 if let Some((_, c)) = lane {
-                    segs.push(Seg {
-                        dashed: self.wip_open && i == 0,
-                        ..seg(i, i, *c, true)
-                    });
+                    segs.push(seg(i, i, *c, true));
                 }
             }
 
@@ -98,12 +83,6 @@ impl Layout {
                     .iter()
                     .position(|l| l.as_ref().is_some_and(|(h, _)| h == parent))
                 {
-                    if k == 0 && self.wip_open {
-                        self.wip_open = false;
-                        for s in segs.iter_mut().filter(|s| s.lower && s.from == 0) {
-                            s.dashed = false;
-                        }
-                    }
                     let c = self.lanes[k].as_ref().map_or(0, |(_, c)| *c);
                     segs.push(seg(col, k, c, true));
                     continue;
@@ -123,7 +102,46 @@ impl Layout {
                 color: color as u8,
                 segs: segs.into_boxed_slice(),
             });
+            if self.wip == Some(hash) {
+                self.link_wip(rows, col, color);
+            }
         }
+    }
+
+    fn link_wip(&mut self, rows: &mut [Row], col: usize, color: usize) {
+        let last = rows.len() - 1;
+        let (above, head) = rows.split_at_mut(last);
+        let head = &mut head[0];
+        let busy = |c: usize| {
+            head.segs
+                .iter()
+                .any(|s| !s.lower && usize::from(s.from) == c && c != col)
+                || above.iter().any(|r| {
+                    usize::from(r.col) == c
+                        || r.segs
+                            .iter()
+                            .any(|s| usize::from(s.from) == c || usize::from(s.to) == c)
+                })
+        };
+        let lane = (0..)
+            .flat_map(|d| [col.checked_sub(d), Some(col + d)])
+            .flatten()
+            .find(|&c| !busy(c))
+            .unwrap_or(col);
+        let dashed = |from, to, lower| Seg {
+            dashed: true,
+            ..seg(from, to, color, lower)
+        };
+        for row in above {
+            let mut segs = std::mem::take(&mut row.segs).into_vec();
+            segs.extend([dashed(lane, lane, false), dashed(lane, lane, true)]);
+            row.segs = segs.into_boxed_slice();
+        }
+        let mut segs = std::mem::take(&mut head.segs).into_vec();
+        segs.push(dashed(lane, col, false));
+        head.segs = segs.into_boxed_slice();
+        self.width = self.width.max(lane + 1);
+        self.wip_lane = Some((lane, color));
     }
 
     fn free_lane(&mut self) -> usize {

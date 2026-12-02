@@ -264,15 +264,20 @@ fn paint_header(ui: &egui::Ui, rect: Rect, cols: &Columns) {
     );
 }
 
-fn curve(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke) {
+fn curve(painter: &Painter, from: Pos2, to: Pos2, stroke: Stroke, dashed: bool) {
     let ym = (from.y + to.y) / 2.0;
     let points = [from, pos2(from.x, ym), pos2(to.x, ym), to];
-    painter.add(CubicBezierShape::from_points_stroke(
-        points,
-        false,
-        Color32::TRANSPARENT,
-        stroke,
-    ));
+    let shape = CubicBezierShape::from_points_stroke(points, false, Color32::TRANSPARENT, stroke);
+    if dashed {
+        painter.extend(Shape::dashed_line(
+            &shape.flatten(Some(0.5)),
+            Stroke::new(1.5, stroke.color),
+            3.0,
+            3.0,
+        ));
+    } else {
+        painter.add(shape);
+    }
 }
 
 fn draw_lines(painter: &Painter, rect: Rect, cols: &Columns, row: &Row) {
@@ -298,6 +303,7 @@ fn draw_lines(painter: &Painter, rect: Rect, cols: &Columns, row: &Row) {
                 pos2(cols.lane_x(usize::from(seg.from)), mid),
                 pos2(cols.lane_x(usize::from(seg.to)), end),
                 stroke,
+                seg.dashed,
             );
         } else {
             curve(
@@ -305,6 +311,7 @@ fn draw_lines(painter: &Painter, rect: Rect, cols: &Columns, row: &Row) {
                 pos2(cols.lane_x(usize::from(seg.from)), end),
                 pos2(cols.lane_x(usize::from(seg.to)), mid),
                 stroke,
+                seg.dashed,
             );
         }
     }
@@ -371,9 +378,10 @@ fn row_tint(painter: &Painter, rect: Rect, cols: &Columns, color: Color32, selec
 
 fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, repo: &Repo) {
     let painter = ui.painter_at(rect);
-    let linked = repo.snap.layout.wip.is_some();
-    let color = if linked { lane_color(0) } else { Color32::GRAY };
-    let x = cols.lane_x(0);
+    let lane = repo.snap.layout.wip_lane;
+    let linked = lane.is_some();
+    let color = lane.map_or(Color32::GRAY, |(_, c)| lane_color(c));
+    let x = cols.lane_x(lane.map_or(0, |(l, _)| l));
     let center = pos2(x, rect.center().y);
     let selected = repo.selection == Selection::Wip;
     row_tint(&painter, rect, cols, color, selected, resp.hovered());
