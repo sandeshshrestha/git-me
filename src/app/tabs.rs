@@ -103,7 +103,7 @@ impl GitMe {
                         }
                         let mut x = rect.left() + 12.0;
                         if active {
-                            icons::branch(&painter, egui::pos2(x + 7.0, rect.center().y), theme::ACCENT);
+                            icons::folder(&painter, egui::pos2(x + 7.0, rect.center().y), theme::ACCENT);
                             x += icon;
                         }
                         let text_clip =
