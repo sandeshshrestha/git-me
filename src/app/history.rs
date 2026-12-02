@@ -418,6 +418,7 @@ fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, rep
 }
 
 pub struct Label {
+    name: String,
     text: String,
     current: bool,
     kind: Option<RefKind>,
@@ -429,13 +430,23 @@ pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<Oid, Vec<Label>
     for r in &snap.refs {
         by_commit.entry(r.target.as_str()).or_default().push(r);
     }
+    let single_remote = match snap.remotes.as_slice() {
+        [remote] => Some(format!("{remote}/")),
+        _ => None,
+    };
     let tracks = |remote: &str, local: &str| remote.strip_suffix(local).is_some_and(|r| r.ends_with('/'));
     let mut all = HashMap::with_capacity(by_commit.len() + 1);
     for (hash, refs) in by_commit {
         let mut labels = Vec::new();
         for r in &refs {
             let label = |current, remote| Label {
-                text: r.name.clone(),
+                name: r.name.clone(),
+                text: match (&single_remote, r.kind) {
+                    (Some(prefix), RefKind::Remote) => {
+                        r.name.strip_prefix(prefix.as_str()).unwrap_or(&r.name).to_string()
+                    }
+                    _ => r.name.clone(),
+                },
                 current,
                 kind: Some(r.kind),
                 remote,
@@ -471,6 +482,7 @@ pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<Oid, Vec<Label>
     }
     if let (None, Some(head)) = (&snap.branch, snap.head.as_deref().and_then(Oid::parse)) {
         let head_label = Label {
+            name: "HEAD".into(),
             text: "HEAD".into(),
             current: true,
             kind: None,
@@ -600,7 +612,7 @@ fn commit_row(
         );
         let id = egui::Id::unique(("labels", commit.hash));
         if labels.len() == 1 {
-            let pill_resp = ui.interact(pill, id, Sense::click()).on_hover_text(&first.text);
+            let pill_resp = ui.interact(pill, id, Sense::click()).on_hover_text(&first.name);
             label_actions(&pill_resp, repo, commit, first, acts);
         } else {
             label_list(ui, id, hit, color, labels, repo, commit, acts);
@@ -749,7 +761,7 @@ fn label_list(
                         visuals.panel_fill,
                         visuals.strong_text_color(),
                     );
-                    label_actions(&resp.on_hover_text(&label.text), repo, commit, label, acts);
+                    label_actions(&resp.on_hover_text(&label.name), repo, commit, label, acts);
                 }
             });
         });
@@ -761,7 +773,7 @@ fn label_actions(resp: &egui::Response, repo: &Repo, commit: &Commit, label: &La
     let found = snap
         .refs
         .iter()
-        .find(|r| Some(r.kind) == label.kind && r.name == label.text);
+        .find(|r| Some(r.kind) == label.kind && r.name == label.name);
     let checkout = match found {
         _ if !resp.double_clicked() || label.current => None,
         Some(r) if r.kind == RefKind::Local => Some(git_action(&["switch", &r.name])),
