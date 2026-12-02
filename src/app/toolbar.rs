@@ -67,7 +67,7 @@ impl GitMe {
                             acts.push(git_action(&["fetch", "--all", "--prune"]));
                         }
                         let pull = hint(
-                            icons::button(ui, true, icons::pull),
+                            icons::button(ui, true, |p, c, color| icons::bar_arrow(p, c, color, false)),
                             tr("Pull"),
                             &trf(
                                 "Fetch the upstream of {branch} and bring its new commits into your working copy.\nRight-click to choose merge or rebase.",
@@ -100,7 +100,7 @@ impl GitMe {
                             ),
                         };
                         let push = hint(
-                            icons::button(ui, snap.branch.is_some(), icons::push),
+                            icons::button(ui, snap.branch.is_some(), |p, c, color| icons::bar_arrow(p, c, color, true)),
                             tr("Push"),
                             &push_text,
                             Some("git push"),

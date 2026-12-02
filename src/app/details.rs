@@ -102,14 +102,14 @@ pub(super) fn file_row(
     (resp, clicked)
 }
 
-fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, enabled: bool) -> bool {
+fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, up: bool, enabled: bool) -> bool {
     let mut clicked = false;
     ui.horizontal(|ui| {
         ui.label(RichText::new(title).strong());
         ui.weak(count.to_string());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            clicked = ui
-                .add_enabled(enabled, egui::Button::new(RichText::new(button).size(12.0)))
+            clicked = icons::button(ui, enabled, |p, c, color| icons::bar_arrow(p, c, color, up))
+                .on_hover_text(button)
                 .clicked();
         });
     });
@@ -380,6 +380,7 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
             tr("Unstaged"),
             status.unstaged.len(),
             tr("Stage all"),
+            false,
             !busy && !status.unstaged.is_empty(),
         ) {
             acts.push(git_action(&["add", "-A"]));
@@ -402,6 +403,7 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
             tr("Staged"),
             status.staged.len(),
             tr("Unstage all"),
+            true,
             !busy && !status.staged.is_empty(),
         ) {
             acts.push(git_action(&["reset", "-q"]));

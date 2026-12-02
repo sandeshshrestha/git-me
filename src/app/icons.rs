@@ -138,18 +138,12 @@ pub fn fetch(p: &Painter, c: Pos2, color: Color32) {
     head(p, c + vec2(0.0, 7.5), 1.0, stroke);
 }
 
-pub fn pull(p: &Painter, c: Pos2, color: Color32) {
+pub fn bar_arrow(p: &Painter, c: Pos2, color: Color32, up: bool) {
     let stroke = Stroke::new(1.5, color);
-    p.line_segment([c + vec2(0.0, -6.5), c + vec2(0.0, 3.0)], stroke);
-    head(p, c + vec2(0.0, 3.0), 1.0, stroke);
-    p.line_segment([c + vec2(-6.0, 6.5), c + vec2(6.0, 6.5)], stroke);
-}
-
-pub fn push(p: &Painter, c: Pos2, color: Color32) {
-    let stroke = Stroke::new(1.5, color);
-    p.line_segment([c + vec2(0.0, 6.5), c + vec2(0.0, -3.0)], stroke);
-    head(p, c + vec2(0.0, -3.0), -1.0, stroke);
-    p.line_segment([c + vec2(-6.0, -6.5), c + vec2(6.0, -6.5)], stroke);
+    let dir = if up { -1.0 } else { 1.0 };
+    p.line_segment([c + vec2(0.0, -6.5 * dir), c + vec2(0.0, 3.0 * dir)], stroke);
+    head(p, c + vec2(0.0, 3.0 * dir), dir, stroke);
+    p.line_segment([c + vec2(-6.0, 6.5 * dir), c + vec2(6.0, 6.5 * dir)], stroke);
 }
 
 pub fn branch(p: &Painter, c: Pos2, color: Color32) {
