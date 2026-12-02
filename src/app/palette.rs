@@ -46,6 +46,7 @@ pub fn show(
     if down && state.selected < browse {
         state.selected += 1;
     }
+    let moved = ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
     let mut chosen = enter.then(|| match items.get(state.selected) {
         Some((path, _)) if state.selected < browse => Action::OpenRepo((*path).clone()),
         _ => Action::PickRepo,
@@ -98,7 +99,7 @@ pub fn show(
                     ui.visuals().selection.bg_fill.gamma_multiply(0.5),
                 );
             }
-            if resp.hovered() {
+            if moved && resp.hovered() {
                 state.selected = i;
             }
             if resp.clicked() {
@@ -125,7 +126,7 @@ pub fn show(
                 ui.visuals().selection.bg_fill.gamma_multiply(0.5),
             );
         }
-        if resp.hovered() {
+        if moved && resp.hovered() {
             state.selected = browse;
         }
         if resp.clicked() {
