@@ -1,9 +1,8 @@
 use eframe::egui::{
-    self, Align2, CollapsingHeader, Color32, FontId, Painter, Rect, RichText, Sense,
-    collapsing_header::CollapsingState, pos2, vec2,
+    self, Align2, Color32, FontId, Painter, Rect, RichText, Sense, collapsing_header::CollapsingState, pos2, vec2,
 };
 
-use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, reset_menu};
+use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, reset_menu, theme};
 use crate::git::{self, Ref, RefKind, Snapshot, Stash};
 use crate::i18n::{tr, trf};
 
@@ -51,8 +50,14 @@ pub fn track(ui: &mut egui::Ui, ahead: usize, behind: usize) {
     };
     let width = digits(ahead) + digits(behind);
     let (rect, _) = ui.allocate_exact_size(vec2(width, 16.0), Sense::hover());
-    let color = ui.visuals().weak_text_color();
-    paint_track(ui.painter(), rect.right(), rect.center().y, ahead, behind, color);
+    paint_track(
+        ui.painter(),
+        rect.right(),
+        rect.center().y,
+        ahead,
+        behind,
+        theme::ahead(ui.visuals()),
+    );
 }
 
 struct Item<'a> {
@@ -64,7 +69,7 @@ struct Item<'a> {
 }
 
 fn item(ui: &mut egui::Ui, it: Item) -> (egui::Response, bool) {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
     let hovered = ui.rect_contains_pointer(rect);
     let hidden = it.eye == Some(true);
     let v = ui.visuals();
@@ -82,20 +87,19 @@ fn item(ui: &mut egui::Ui, it: Item) -> (egui::Response, bool) {
         Some(v.selection.bg_fill)
     } else if hovered {
         Some(v.widgets.hovered.weak_bg_fill)
+    } else if it.current {
+        Some(v.widgets.inactive.weak_bg_fill)
     } else {
         None
     };
+    let track = if it.selected { text_color } else { theme::ahead(v) };
 
     let painter = ui.painter_at(rect);
     if let Some(fill) = fill {
-        painter.rect_filled(rect, 3.0, fill);
+        painter.rect_filled(rect, 6.0, fill);
     }
     let cy = rect.center().y;
-    let mut left = rect.left() + 4.0;
-    if it.current {
-        icons::check(&painter, pos2(left + 5.0, cy), text_color);
-        left += 15.0;
-    }
+    let left = rect.left() + 8.0;
 
     let show_eye = it.eye.is_some() && (hovered || hidden);
     let eye_rect = Rect::from_center_size(pos2(rect.right() - 12.0, cy), vec2(20.0, 20.0));
@@ -104,7 +108,7 @@ fn item(ui: &mut egui::Ui, it: Item) -> (egui::Response, bool) {
     } else {
         rect.right() - 4.0
     };
-    right = paint_track(&painter, right, cy, it.track.0, it.track.1, weak) - 4.0;
+    right = paint_track(&painter, right, cy, it.track.0, it.track.1, track) - 4.0;
 
     let font = if it.current {
         FontId::proportional(13.5)
@@ -145,50 +149,54 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     };
     let of_kind = |kind| snap.refs.iter().filter(move |r: &&Ref| r.kind == kind);
 
-    ui.horizontal(|ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let hide = icons::button(ui, true, |p, c, color| icons::sidebar_toggle(p, c, color, false));
-            if hide.on_hover_text(tr("Hide sidebar  (Ctrl+B)")).clicked() {
-                acts.push(Action::ToggleSidebar);
-            }
-        });
-    });
-    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        CollapsingHeader::new(RichText::new(format!("{}  {}", tr("Local"), of_kind(RefKind::Local).count())).strong())
-            .default_open(true)
-            .show(ui, |ui| {
-                for r in of_kind(RefKind::Local) {
-                    let current = snap.branch.as_deref() == Some(r.name.as_str());
-                    let (resp, toggled) = item(
-                        ui,
-                        Item {
-                            text: &r.name,
-                            current,
-                            selected: selected == Some(r.target.as_str()),
-                            eye: Some(hidden.hides_local(&r.name)),
-                            track: ahead_behind(&r.track),
-                        },
-                    );
-                    if toggled {
-                        acts.push(Action::ToggleLocal(r.name.clone()));
-                    } else if resp.double_clicked() && !current {
-                        acts.push(git_action(&["switch", &r.name]));
-                    } else if resp.clicked() {
-                        acts.push(Action::Jump(r.target.clone()));
-                    }
-                    resp.on_hover_text(&r.name)
-                        .context_menu(|ui| local_menu(ui, snap, r, current, acts));
+    egui::Panel::bottom("sidebar_foot")
+        .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 6)))
+        .show(ui, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let hide = icons::button(ui, true, |p, c, color| icons::sidebar_toggle(p, c, color, false));
+                if hide.on_hover_text(tr("Hide sidebar  (Ctrl+B)")).clicked() {
+                    acts.push(Action::ToggleSidebar);
                 }
             });
-
-        CollapsingHeader::new(RichText::new(tr("Remote")).strong())
-            .default_open(true)
-            .show(ui, |ui| {
-                for remote in &snap.remotes {
-                    remote_group(ui, repo, remote, selected, acts);
+        });
+    egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        let (mut state, head) = section(ui, ui.make_persistent_id("local"), true, |ui| {
+            section_header(ui, icons::laptop, tr("Local"), of_kind(RefKind::Local).count(), None);
+        });
+        state.show_body_indented(&head.response, ui, |ui| {
+            for r in of_kind(RefKind::Local) {
+                let current = snap.branch.as_deref() == Some(r.name.as_str());
+                let (resp, toggled) = item(
+                    ui,
+                    Item {
+                        text: &r.name,
+                        current,
+                        selected: selected == Some(r.target.as_str()),
+                        eye: Some(hidden.hides_local(&r.name)),
+                        track: ahead_behind(&r.track),
+                    },
+                );
+                if toggled {
+                    acts.push(Action::ToggleLocal(r.name.clone()));
+                } else if resp.double_clicked() && !current {
+                    acts.push(git_action(&["switch", &r.name]));
+                } else if resp.clicked() {
+                    acts.push(Action::Jump(r.target.clone()));
                 }
-            })
-            .header_response
+                resp.on_hover_text(&r.name)
+                    .context_menu(|ui| local_menu(ui, snap, r, current, acts));
+            }
+        });
+
+        let (mut state, head) = section(ui, ui.make_persistent_id("remote"), true, |ui| {
+            section_header(ui, icons::remote, tr("Remote"), snap.remotes.len(), None);
+        });
+        state.show_body_indented(&head.response, ui, |ui| {
+            for remote in &snap.remotes {
+                remote_group(ui, repo, remote, selected, acts);
+            }
+        });
+        ui.interact(head.response.rect, head.response.id.with("menu"), Sense::click())
             .context_menu(|ui| {
                 if ui.button(tr("Add remote…")).clicked() {
                     acts.push(Action::Dialog(Dialog::Remote {
@@ -205,118 +213,159 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
 
         let tags_hidden = hidden.hides_tag("*");
         let tag_count = of_kind(RefKind::Tag).count();
-        CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id("tags"), false)
-            .show_header(ui, |ui| {
-                ui.label(RichText::new(format!("{}  {tag_count}", tr("Tags"))).strong());
-                if header_eye(ui, tags_hidden, tr("tags")) {
-                    acts.push(Action::ToggleTag("*".into()));
+        let (mut state, head) = section(ui, ui.make_persistent_id("tags"), false, |ui| {
+            if section_header(ui, icons::tag, tr("Tags"), tag_count, Some((tags_hidden, tr("tags")))) {
+                acts.push(Action::ToggleTag("*".into()));
+            }
+        });
+        state.show_body_indented(&head.response, ui, |ui| {
+            for r in of_kind(RefKind::Tag) {
+                let (resp, toggled) = item(
+                    ui,
+                    Item {
+                        text: &r.name,
+                        current: false,
+                        selected: selected == Some(r.target.as_str()),
+                        eye: Some(hidden.hides_tag(&r.name)),
+                        track: (0, 0),
+                    },
+                );
+                if toggled {
+                    acts.push(Action::ToggleTag(if tags_hidden { "*".into() } else { r.name.clone() }));
+                } else if resp.clicked() {
+                    acts.push(Action::Jump(r.target.clone()));
                 }
-            })
-            .body(|ui| {
-                for r in of_kind(RefKind::Tag) {
-                    let (resp, toggled) = item(
+                resp.context_menu(|ui| tag_menu(ui, snap, r, acts));
+            }
+        });
+
+        if !snap.submodules.is_empty() {
+            let (mut state, head) = section(ui, ui.make_persistent_id("submodules"), true, |ui| {
+                section_header(ui, icons::folder, tr("Submodules"), snap.submodules.len(), None);
+            });
+            state.show_body_indented(&head.response, ui, |ui| {
+                for module in &snap.submodules {
+                    let text = if module.ready {
+                        module.path.clone()
+                    } else {
+                        format!("{}  ({})", module.path, tr("not initialized"))
+                    };
+                    let (resp, _) = item(
                         ui,
                         Item {
-                            text: &r.name,
+                            text: &text,
                             current: false,
-                            selected: selected == Some(r.target.as_str()),
-                            eye: Some(hidden.hides_tag(&r.name)),
+                            selected: false,
+                            eye: None,
                             track: (0, 0),
                         },
                     );
-                    if toggled {
-                        acts.push(Action::ToggleTag(if tags_hidden { "*".into() } else { r.name.clone() }));
-                    } else if resp.clicked() {
-                        acts.push(Action::Jump(r.target.clone()));
-                    }
-                    resp.context_menu(|ui| tag_menu(ui, snap, r, acts));
-                }
-            });
-
-        if !snap.submodules.is_empty() {
-            CollapsingHeader::new(RichText::new(format!("{}  {}", tr("Submodules"), snap.submodules.len())).strong())
-                .default_open(true)
-                .show(ui, |ui| {
-                    for module in &snap.submodules {
-                        let text = if module.ready {
-                            module.path.clone()
+                    let path = repo.path.join(&module.path);
+                    let update = || git_action(&["submodule", "update", "--init", "--", &module.path]);
+                    if resp.double_clicked() {
+                        acts.push(if module.ready {
+                            Action::OpenRepo(path.clone())
                         } else {
-                            format!("{}  ({})", module.path, tr("not initialized"))
-                        };
-                        let (resp, _) = item(
-                            ui,
-                            Item {
-                                text: &text,
-                                current: false,
-                                selected: false,
-                                eye: None,
-                                track: (0, 0),
-                            },
-                        );
-                        let path = repo.path.join(&module.path);
-                        let update = || git_action(&["submodule", "update", "--init", "--", &module.path]);
-                        if resp.double_clicked() {
-                            acts.push(if module.ready {
-                                Action::OpenRepo(path.clone())
-                            } else {
-                                update()
-                            });
-                        }
-                        let tip = if module.ready {
-                            tr("Double-click to open in a new tab")
-                        } else {
-                            tr("Double-click to initialize")
-                        };
-                        resp.on_hover_text(tip).context_menu(|ui| {
-                            if module.ready && ui.button(tr("Open in new tab")).clicked() {
-                                acts.push(Action::OpenRepo(path.clone()));
-                            }
-                            let label = if module.ready { tr("Update") } else { tr("Initialize") };
-                            if ui.button(label).clicked() {
-                                acts.push(update());
-                            }
-                            if ui.button(tr("Copy path")).clicked() {
-                                ui.ctx().copy_text(module.path.clone());
-                            }
+                            update()
                         });
                     }
-                });
+                    let tip = if module.ready {
+                        tr("Double-click to open in a new tab")
+                    } else {
+                        tr("Double-click to initialize")
+                    };
+                    resp.on_hover_text(tip).context_menu(|ui| {
+                        if module.ready && ui.button(tr("Open in new tab")).clicked() {
+                            acts.push(Action::OpenRepo(path.clone()));
+                        }
+                        let label = if module.ready { tr("Update") } else { tr("Initialize") };
+                        if ui.button(label).clicked() {
+                            acts.push(update());
+                        }
+                        if ui.button(tr("Copy path")).clicked() {
+                            ui.ctx().copy_text(module.path.clone());
+                        }
+                    });
+                }
+            });
         }
 
         let stashes_hidden = hidden.hides_stash("*");
-        CollapsingState::load_with_default_open(ui.ctx(), ui.make_persistent_id("stashes"), true)
-            .show_header(ui, |ui| {
-                ui.label(RichText::new(format!("{}  {}", tr("Stashes"), snap.stashes.len())).strong());
-                if header_eye(ui, stashes_hidden, tr("stashes")) {
-                    acts.push(Action::ToggleStash("*".into()));
+        let (mut state, head) = section(ui, ui.make_persistent_id("stashes"), true, |ui| {
+            if section_header(
+                ui,
+                |p, c, color| icons::stash(p, c, color, false),
+                tr("Stashes"),
+                snap.stashes.len(),
+                Some((stashes_hidden, tr("stashes"))),
+            ) {
+                acts.push(Action::ToggleStash("*".into()));
+            }
+        });
+        state.show_body_indented(&head.response, ui, |ui| {
+            for stash in &snap.stashes {
+                let (resp, toggled) = item(
+                    ui,
+                    Item {
+                        text: &stash.subject,
+                        current: false,
+                        selected: selected == Some(stash.hash.as_str()),
+                        eye: Some(hidden.hides_stash(&stash.hash)),
+                        track: (0, 0),
+                    },
+                );
+                if toggled {
+                    acts.push(Action::ToggleStash(if stashes_hidden {
+                        "*".into()
+                    } else {
+                        stash.hash.clone()
+                    }));
+                } else if resp.clicked() {
+                    acts.push(Action::Jump(stash.hash.clone()));
                 }
-            })
-            .body(|ui| {
-                for stash in &snap.stashes {
-                    let (resp, toggled) = item(
-                        ui,
-                        Item {
-                            text: &stash.subject,
-                            current: false,
-                            selected: selected == Some(stash.hash.as_str()),
-                            eye: Some(hidden.hides_stash(&stash.hash)),
-                            track: (0, 0),
-                        },
-                    );
-                    if toggled {
-                        acts.push(Action::ToggleStash(if stashes_hidden {
-                            "*".into()
-                        } else {
-                            stash.hash.clone()
-                        }));
-                    } else if resp.clicked() {
-                        acts.push(Action::Jump(stash.hash.clone()));
-                    }
-                    resp.on_hover_text(format!("{}\n{}", stash.name, stash.subject))
-                        .context_menu(|ui| stash_menu(ui, stash, acts));
-                }
-            });
+                resp.on_hover_text(format!("{}\n{}", stash.name, stash.subject))
+                    .context_menu(|ui| stash_menu(ui, stash, acts));
+            }
+        });
     });
+}
+
+fn section<R>(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    open: bool,
+    add_header: impl FnOnce(&mut egui::Ui) -> R,
+) -> (CollapsingState, egui::InnerResponse<R>) {
+    let mut state = CollapsingState::load_with_default_open(ui.ctx(), id, open);
+    let head = ui.horizontal(|ui| {
+        let spacing = ui.spacing().item_spacing;
+        ui.spacing_mut().item_spacing.x = 0.0;
+        state.show_toggle_button(ui, chevron);
+        ui.spacing_mut().item_spacing = spacing;
+        add_header(ui)
+    });
+    (state, head)
+}
+
+fn chevron(ui: &mut egui::Ui, openness: f32, resp: &egui::Response) {
+    let c = resp.rect.center();
+    let turn = egui::emath::Rot2::from_angle((openness - 1.0) * std::f32::consts::FRAC_PI_2);
+    let points = [vec2(-3.5, -1.5), vec2(0.0, 2.0), vec2(3.5, -1.5)].map(|v| c + turn * v);
+    let color = ui.style().interact(resp).fg_stroke.color.gamma_multiply(0.7);
+    ui.painter()
+        .add(egui::Shape::line(points.to_vec(), egui::Stroke::new(1.5, color)));
+}
+
+fn section_header(ui: &mut egui::Ui, draw: icons::Draw, title: &str, count: usize, eye: Option<(bool, &str)>) -> bool {
+    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+    draw(ui.painter(), rect.center(), ui.visuals().weak_text_color());
+    ui.add_space(2.0);
+    ui.label(theme::semibold(title).strong());
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.weak(count.to_string());
+        eye.is_some_and(|(hidden, what)| header_eye(ui, hidden, what))
+    })
+    .inner
 }
 
 fn header_eye(ui: &mut egui::Ui, hidden: bool, what: &str) -> bool {
@@ -353,12 +402,18 @@ pub fn rail(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
             icons::stash(p, c, color, false)
         }),
     ];
+    egui::Panel::bottom("rail_foot")
+        .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 6)))
+        .show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                let show = icons::button(ui, true, |p, c, color| icons::sidebar_toggle(p, c, color, true));
+                if show.on_hover_text(tr("Show sidebar  (Ctrl+B)")).clicked() {
+                    acts.push(Action::ToggleSidebar);
+                }
+            });
+        });
     ui.vertical_centered(|ui| {
-        let show = icons::button(ui, true, |p, c, color| icons::sidebar_toggle(p, c, color, true));
-        if show.on_hover_text(tr("Show sidebar  (Ctrl+B)")).clicked() {
-            acts.push(Action::ToggleSidebar);
-        }
-        ui.add_space(6.0);
+        ui.add_space(4.0);
         for (name, n, draw) in sections {
             if icons::button(ui, true, draw)
                 .on_hover_text(format!("{name}  {n}"))
@@ -391,14 +446,13 @@ fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&
     let pattern = format!("{remote}/*");
     let group_hidden = repo.hidden.remote.contains(&pattern);
     let id = ui.make_persistent_id(("remote", remote));
-    CollapsingState::load_with_default_open(ui.ctx(), id, false)
-        .show_header(ui, |ui| {
-            let color = if group_hidden {
-                ui.visuals().weak_text_color()
-            } else {
-                ui.visuals().text_color()
-            };
-            ui.label(RichText::new(remote).color(color)).context_menu(|ui| {
+    let (mut state, head) = section(ui, id, false, |ui| {
+        let color = if group_hidden {
+            ui.visuals().weak_text_color()
+        } else {
+            ui.visuals().text_color()
+        };
+        ui.label(RichText::new(remote).color(color)).context_menu(|ui| {
                 if ui.button(trf("Fetch {remote}", &[("remote", remote)])).clicked() {
                     acts.push(git_action(&["fetch", "--prune", remote]));
                 }
@@ -418,41 +472,41 @@ fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&
                     ));
                 }
             });
-            if header_eye(ui, group_hidden, &trf("branches of {remote}", &[("remote", remote)])) {
-                acts.push(Action::ToggleRemote(pattern.clone()));
+        if header_eye(ui, group_hidden, &trf("branches of {remote}", &[("remote", remote)])) {
+            acts.push(Action::ToggleRemote(pattern.clone()));
+        }
+    });
+    state.show_body_indented(&head.response, ui, |ui| {
+        for r in snap
+            .refs
+            .iter()
+            .filter(|r| r.kind == RefKind::Remote && r.name.starts_with(&prefix))
+        {
+            let (resp, toggled) = item(
+                ui,
+                Item {
+                    text: &r.name[prefix.len()..],
+                    current: false,
+                    selected: selected == Some(r.target.as_str()),
+                    eye: Some(repo.hidden.hides_remote(&r.name)),
+                    track: (0, 0),
+                },
+            );
+            if toggled {
+                acts.push(Action::ToggleRemote(if group_hidden {
+                    pattern.clone()
+                } else {
+                    r.name.clone()
+                }));
+            } else if resp.double_clicked() {
+                acts.push(checkout_remote(snap, r, &prefix));
+            } else if resp.clicked() {
+                acts.push(Action::Jump(r.target.clone()));
             }
-        })
-        .body(|ui| {
-            for r in snap
-                .refs
-                .iter()
-                .filter(|r| r.kind == RefKind::Remote && r.name.starts_with(&prefix))
-            {
-                let (resp, toggled) = item(
-                    ui,
-                    Item {
-                        text: &r.name[prefix.len()..],
-                        current: false,
-                        selected: selected == Some(r.target.as_str()),
-                        eye: Some(repo.hidden.hides_remote(&r.name)),
-                        track: (0, 0),
-                    },
-                );
-                if toggled {
-                    acts.push(Action::ToggleRemote(if group_hidden {
-                        pattern.clone()
-                    } else {
-                        r.name.clone()
-                    }));
-                } else if resp.double_clicked() {
-                    acts.push(checkout_remote(snap, r, &prefix));
-                } else if resp.clicked() {
-                    acts.push(Action::Jump(r.target.clone()));
-                }
-                resp.on_hover_text(&r.name)
-                    .context_menu(|ui| remote_menu(ui, snap, r, remote, &prefix, acts));
-            }
-        });
+            resp.on_hover_text(&r.name)
+                .context_menu(|ui| remote_menu(ui, snap, r, remote, &prefix, acts));
+        }
+    });
 }
 
 pub fn remote_of<'a>(snap: &'a Snapshot, r: &Ref) -> Option<&'a str> {
