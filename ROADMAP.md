@@ -11,12 +11,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
    example SignPath) so Windows SmartScreen stops warning. This needs the maintainer to register the
    project with the service; the release workflow already publishes build attestations.
 
-## Fixes
-
-- The uncommitted-changes (WIP) row is drawn above the newest commit, so it looks like it belongs to
-  that commit's branch. Connect it to the checked-out commit instead, with a dashed line in the
-  checked-out branch's lane.
-
 ## Features and polish
 
 - When one commit has several branches or tags, show the first label with a "+N" chip for the rest,

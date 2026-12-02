@@ -55,6 +55,9 @@ impl GitMe {
                             repo.snap.status = fresh.status;
                             repo.snap.state = fresh.state;
                             repo.snap.progress = fresh.progress;
+                            if repo.snap.layout.wip != repo.snap.wip_parent() {
+                                repo.snap.lay_out();
+                            }
                         }
                         Err(e) => self.error = Some(e),
                     }

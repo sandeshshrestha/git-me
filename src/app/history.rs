@@ -112,18 +112,13 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, shown: GraphColumns, avatars: &A
 
     ui.spacing_mut().item_spacing.y = 0.0;
     let view = &*repo;
-    let head_row = view
-        .snap
-        .head
-        .as_ref()
-        .and_then(|h| view.snap.commits.iter().position(|c| c.hash == *h));
 
     let output = area.show_rows(ui, ROW, total, |ui, range| {
         for i in range {
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
             let cols = Columns::new(rect, view.snap.layout.width, shown);
             if i < wip {
-                wip_row(ui, rect, &resp, &cols, view, head_row);
+                wip_row(ui, rect, &resp, &cols, view);
                 if resp.clicked() {
                     acts.push(Action::Select(Selection::Wip));
                 }
@@ -286,7 +281,16 @@ fn draw_lines(painter: &Painter, rect: Rect, cols: &Columns, row: &Row) {
         let end = if seg.lower { rect.bottom() } else { rect.top() };
         if seg.from == seg.to {
             let x = cols.lane_x(usize::from(seg.from));
-            painter.line_segment([pos2(x, mid), pos2(x, end)], stroke);
+            if seg.dashed {
+                painter.extend(Shape::dashed_line(
+                    &[pos2(x, mid), pos2(x, end)],
+                    Stroke::new(1.5, stroke.color),
+                    3.0,
+                    3.0,
+                ));
+            } else {
+                painter.line_segment([pos2(x, mid), pos2(x, end)], stroke);
+            }
         } else if seg.lower {
             curve(
                 painter,
@@ -364,16 +368,16 @@ fn row_tint(painter: &Painter, rect: Rect, cols: &Columns, color: Color32, selec
     painter.rect_filled(accent, 1.5, color);
 }
 
-fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, repo: &Repo, head_row: Option<usize>) {
+fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, repo: &Repo) {
     let painter = ui.painter_at(rect);
-    let head_col = head_row.map_or(0, |i| usize::from(repo.snap.graph[i].col));
-    let color = head_row.map_or(Color32::GRAY, |i| lane_color(usize::from(repo.snap.graph[i].color)));
-    let x = cols.lane_x(head_col);
+    let linked = repo.snap.layout.wip.is_some();
+    let color = if linked { lane_color(0) } else { Color32::GRAY };
+    let x = cols.lane_x(0);
     let center = pos2(x, rect.center().y);
     let selected = repo.selection == Selection::Wip;
     row_tint(&painter, rect, cols, color, selected, resp.hovered());
 
-    if head_row == Some(0) {
+    if linked {
         let dashes = Shape::dashed_line(
             &[pos2(x, center.y + 10.0), pos2(x, rect.bottom())],
             Stroke::new(1.5, color),

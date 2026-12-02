@@ -5,6 +5,7 @@ pub struct Seg {
     pub to: u16,
     pub color: u8,
     pub lower: bool,
+    pub dashed: bool,
 }
 
 pub struct Row {
@@ -19,6 +20,7 @@ fn seg(from: usize, to: usize, color: usize, lower: bool) -> Seg {
         to: to as u16,
         color: color as u8,
         lower,
+        dashed: false,
     }
 }
 
@@ -27,9 +29,21 @@ pub struct Layout {
     lanes: Vec<Option<(Oid, usize)>>,
     next_color: usize,
     pub width: usize,
+    pub wip: Option<Oid>,
+    wip_open: bool,
 }
 
 impl Layout {
+    pub fn new(wip: Option<Oid>) -> Self {
+        Self {
+            lanes: wip.map(|head| vec![Some((head, 0))]).unwrap_or_default(),
+            next_color: usize::from(wip.is_some()),
+            width: usize::from(wip.is_some()),
+            wip,
+            wip_open: wip.is_some(),
+        }
+    }
+
     pub fn extend(&mut self, commits: &[Commit], rows: &mut Vec<Row>) {
         rows.reserve(commits.len());
         for commit in commits {
@@ -41,7 +55,10 @@ impl Layout {
             for (i, lane) in self.lanes.iter().enumerate() {
                 if let Some((h, color)) = lane {
                     let to = if *h == hash { found.unwrap_or(i) } else { i };
-                    segs.push(seg(i, to, *color, false));
+                    segs.push(Seg {
+                        dashed: self.wip_open && i == 0,
+                        ..seg(i, to, *color, false)
+                    });
                 }
             }
 
@@ -58,9 +75,15 @@ impl Layout {
                     *lane = None;
                 }
             }
+            if self.wip == Some(hash) {
+                self.wip_open = false;
+            }
             for (i, lane) in self.lanes.iter().enumerate() {
                 if let Some((_, c)) = lane {
-                    segs.push(seg(i, i, *c, true));
+                    segs.push(Seg {
+                        dashed: self.wip_open && i == 0,
+                        ..seg(i, i, *c, true)
+                    });
                 }
             }
 
@@ -73,7 +96,8 @@ impl Layout {
                 if let Some(k) = self
                     .lanes
                     .iter()
-                    .position(|l| l.as_ref().is_some_and(|(h, _)| h == parent))
+                    .enumerate()
+                    .position(|(i, l)| !(self.wip_open && i == 0) && l.as_ref().is_some_and(|(h, _)| h == parent))
                 {
                     let c = self.lanes[k].as_ref().map_or(0, |(_, c)| *c);
                     segs.push(seg(col, k, c, true));

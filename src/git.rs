@@ -380,6 +380,21 @@ pub struct Snapshot {
     pub history: History,
 }
 
+impl Snapshot {
+    pub fn wip_parent(&self) -> Option<Oid> {
+        if self.status.is_empty() {
+            return None;
+        }
+        self.head.as_deref().and_then(Oid::parse)
+    }
+
+    pub fn lay_out(&mut self) {
+        self.layout = Layout::new(self.wip_parent());
+        self.graph.clear();
+        self.layout.extend(&self.commits, &mut self.graph);
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct History {
     revs: Vec<String>,
@@ -542,9 +557,6 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
     } else {
         history.page(repo, limit)?
     };
-    let mut layout = Layout::default();
-    let mut graph = Vec::new();
-    layout.extend(&commits, &mut graph);
     let submodules = if repo.join(".gitmodules").is_file() {
         run(
             repo,
@@ -568,7 +580,7 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         Vec::new()
     };
 
-    Ok(Snapshot {
+    let mut snap = Snapshot {
         head,
         branch,
         refs,
@@ -580,10 +592,12 @@ pub fn load(repo: &Path, git_dir: &Path, limit: usize, hidden: &Hidden) -> Resul
         progress: progress(git_dir),
         undo: last_move(repo),
         commits,
-        graph,
-        layout,
+        graph: Vec::new(),
+        layout: Layout::default(),
         history,
-    })
+    };
+    snap.lay_out();
+    Ok(snap)
 }
 
 pub struct Progress {
