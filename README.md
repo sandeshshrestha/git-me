@@ -103,6 +103,10 @@ every month. GitMe is a single native binary written in Rust:
 
 ![Interactive rebase](docs/screenshot-rebase.png)
 
+![The commit graph in the light theme](docs/screenshot-light.png)
+
+![The diff view in the light theme](docs/screenshot-diff-light.png)
+
 ## Installation
 
 GitMe needs **Git 2.31 or newer**. These links always point to the latest release
