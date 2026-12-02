@@ -96,9 +96,14 @@ impl Layout {
                 if let Some(k) = self
                     .lanes
                     .iter()
-                    .enumerate()
-                    .position(|(i, l)| !(self.wip_open && i == 0) && l.as_ref().is_some_and(|(h, _)| h == parent))
+                    .position(|l| l.as_ref().is_some_and(|(h, _)| h == parent))
                 {
+                    if k == 0 && self.wip_open {
+                        self.wip_open = false;
+                        for s in segs.iter_mut().filter(|s| s.lower && s.from == 0) {
+                            s.dashed = false;
+                        }
+                    }
                     let c = self.lanes[k].as_ref().map_or(0, |(_, c)| *c);
                     segs.push(seg(col, k, c, true));
                     continue;
