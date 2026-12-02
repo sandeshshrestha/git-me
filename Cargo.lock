@@ -812,9 +812,14 @@ dependencies = [
  "eframe",
  "image",
  "notify",
+ "raw-window-handle",
  "rfd",
  "serde",
  "serde_json",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "windows-sys 0.61.2",
  "winresource",
 ]
 

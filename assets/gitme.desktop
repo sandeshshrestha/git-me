@@ -8,3 +8,6 @@ Icon=gitme
 Terminal=false
 Categories=Development;RevisionControl;
 StartupWMClass=gitme
+StartupNotify=true
+SingleMainWindow=true
+X-GNOME-SingleWindow=true

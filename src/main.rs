@@ -7,6 +7,7 @@ mod avatar;
 mod git;
 mod graph;
 mod i18n;
+mod instance;
 mod launch;
 mod scan;
 mod settings;
@@ -18,6 +19,9 @@ use eframe::egui;
 fn main() -> eframe::Result {
     if let Some(code) = askpass::helper() {
         std::process::exit(code);
+    }
+    if instance::hand_over() {
+        return Ok(());
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

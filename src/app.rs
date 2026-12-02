@@ -234,6 +234,7 @@ struct Palette {
 
 pub struct GitMe {
     settings: Settings,
+    instance: crate::instance::Pending,
     worker: Worker,
     repo: Option<Repo>,
     others: Vec<Repo>,
@@ -333,6 +334,7 @@ impl GitMe {
         let worker = Worker::new(cc.egui_ctx.clone());
         let avatars = Avatars::new(worker.sender(), cc.egui_ctx.clone(), settings.author_pictures);
         let mut app = Self {
+            instance: crate::instance::listen(cc.egui_ctx.clone()),
             worker,
             avatars,
             git_version: git::version(),
@@ -628,8 +630,9 @@ impl GitMe {
 }
 
 impl eframe::App for GitMe {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        crate::instance::bring_forward(&ctx, frame, &self.instance);
         if ctx.zoom_factor() != self.settings.zoom {
             self.settings.zoom = ctx.zoom_factor();
             self.settings.save();
