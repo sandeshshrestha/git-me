@@ -184,7 +184,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Frågar GitHub efter den senaste versionen högst en gång om dagen. Inget om dig eller dina repon skickas.",
     ),
     ("Author", "Forfatter", "Författare"),
-    ("Author pictures", "Forfatterbilleder", "Författarbilder"),
     ("Automatic", "Automatisk", "Automatisk"),
     ("BRANCH / TAG", "GREN / TAG", "GREN / TAGG"),
     ("Bad signature", "Ugyldig signatur", "Ogiltig signatur"),
@@ -552,6 +551,25 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Hide from graph", "Skjul fra grafen", "Dölj från grafen"),
     ("Hide key", "Skjul nøgle", "Dölj nyckel"),
+    ("General", "Generelt", "Allmänt"),
+    ("Appearance", "Udseende", "Utseende"),
+    ("Editor and terminal", "Editor og terminal", "Redigerare och terminal"),
+    ("Fetching", "Hentning", "Hämtning"),
+    (
+        "Hide or show the sidebar",
+        "Skjul eller vis sidepanelet",
+        "Dölj eller visa sidopanelen",
+    ),
+    (
+        "Follows your system unless you pick another.",
+        "Følger dit system, medmindre du vælger et andet.",
+        "Följer ditt system om du inte väljer ett annat.",
+    ),
+    (
+        "System follows your desktop's light or dark setting.",
+        "System følger skrivebordets lyse eller mørke indstilling.",
+        "System följer skrivbordets ljusa eller mörka inställning.",
+    ),
     (
         "Hover an icon for what it does",
         "Hold musen over et ikon for at se, hvad det gør",
@@ -1162,7 +1180,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Opdatér til {version}",
         "Uppdatera till {version}",
     ),
-    ("Updates", "Opdateringer", "Uppdateringar"),
     (
         "Upload your commits on {branch} to {upstream}.\nRight-click to force push.",
         "Upload dine commits på {branch} til {upstream}.\nHøjreklik for at force pushe.",

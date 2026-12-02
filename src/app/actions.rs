@@ -371,6 +371,7 @@ impl GitMe {
             }
             Action::OpenSettings => {
                 self.dialog = Some(Dialog::Settings {
+                    section: 0,
                     theme: self.settings.theme,
                     ai: self.settings.ai.clone(),
                     show_key: false,

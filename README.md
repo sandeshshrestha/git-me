@@ -215,8 +215,8 @@ gh attestation verify GitMe-linux-x86_64.AppImage --repo sandeshshrestha/git-me
 ## Usage
 
 Open a repository from the start screen, with `Ctrl/Cmd + P`, or with the open (folder), clone (arrow into a
-tray) or new (plus) icons at the right end of the tab strip. The gear next to them opens **Settings**, which
-holds the theme and lists every keyboard shortcut. Then:
+tray) or new (plus) icons at the right end of the tab strip. The gear next to them opens **Settings**, grouped into
+General, Appearance, Editor and terminal, Fetching, AI commit messages and Keyboard shortcuts. Then:
 
 - **Click** a commit to see its message and changed files; click a file to see its diff.
 - **Click a commit hash** anywhere (details, diff, file history, blame) to jump to that commit in the graph.
@@ -266,11 +266,11 @@ Settings and the list of recent repositories are stored in your user config fold
   allow-list of licenses on each push and every Monday, using `cargo deny`.
 - GitMe has no accounts or telemetry. Its only connections are:
   - fetches, pulls, pushes and clones, made by your own git: the ones you start, plus a background
-    fetch of the open repository every 5 minutes (**Settings → Fetch automatically**);
+    fetch of the open repository every 5 minutes (**Settings → Fetching**);
   - GitHub's latest-release endpoint, at most once a day, to show when a new version is out. Nothing
-    about you or your repositories is sent. Turn it off in **Settings → Updates**;
+    about you or your repositories is sent. Turn it off in **Settings → General**;
   - Gravatar, for author pictures: it receives a SHA-256 hash of each visible author's email address.
-    Pictures are cached for a week. Turn this off in **Settings → Author pictures**;
+    Pictures are cached for a week. Turn this off in **Settings → Appearance**;
   - the AI endpoint you choose, only if you set one up and only when you click the generate button.
 - AI requests go over HTTPS (plain HTTP only to a model on your own computer) through the system
   `curl`, with the API key passed on standard input so it never shows up in process listings. The key

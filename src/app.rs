@@ -7,6 +7,7 @@ mod history;
 mod icons;
 mod messages;
 mod palette;
+mod settings_dialog;
 mod sidebar;
 mod tabs;
 mod theme;
@@ -43,6 +44,7 @@ enum Dialog {
         risks: Vec<String>,
     },
     Settings {
+        section: usize,
         theme: Theme,
         ai: Ai,
         show_key: bool,

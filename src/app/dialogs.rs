@@ -6,10 +6,7 @@ use eframe::egui::{self, Key, RichText};
 use super::{Action, Dialog, icons, short};
 use crate::askpass::Request;
 use crate::git::{Step, rebase_todo};
-use crate::i18n::{self, Language, tr, trf};
-use crate::settings::Theme;
-
-const TESTING: &str = "Testing…";
+use crate::i18n::{tr, trf};
 
 fn buttons(ui: &mut egui::Ui, ok: &str, enabled: bool) -> Option<bool> {
     let mut result = None;
@@ -90,7 +87,17 @@ fn move_button(ui: &mut egui::Ui, enabled: bool, up: bool) -> bool {
 pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Action>) {
     let Some(current) = dialog else { return };
     let mut done = None;
-    let resp = egui::Modal::new(egui::Id::unique("dialog")).show(ctx, |ui| {
+    let mut modal = egui::Modal::new(egui::Id::unique("dialog"));
+    if matches!(current, Dialog::Settings { .. }) {
+        let v = ctx.global_style().visuals.clone();
+        modal = modal.frame(
+            egui::Frame::new()
+                .fill(v.panel_fill)
+                .stroke(egui::Stroke::new(1.0, v.widgets.inactive.bg_fill))
+                .corner_radius(12),
+        );
+    }
+    let resp = modal.show(ctx, |ui| {
         ui.set_width(420.0);
         match current {
             Dialog::Confirm { text, args, input } => {
@@ -140,7 +147,11 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     .map(|ok| ok.then(|| Action::Git(vec!["tag".into(), name, at.clone()])));
             }
             Dialog::Rename { from, name } => {
-                ui.label(RichText::new(trf("Rename {branch}", &[("branch", from)])).strong().size(15.0));
+                ui.label(
+                    RichText::new(trf("Rename {branch}", &[("branch", from)]))
+                        .strong()
+                        .size(15.0),
+                );
                 ui.add_space(6.0);
                 name_input(ui, name, "new-name");
                 let name = name.trim().to_string();
@@ -153,8 +164,14 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 choice,
                 options,
             } => {
-                ui.label(RichText::new(trf("Upstream of {branch}", &[("branch", branch)])).strong().size(15.0));
-                ui.weak(tr("Pull and Push use this remote branch, and the sidebar shows how far apart they are."));
+                ui.label(
+                    RichText::new(trf("Upstream of {branch}", &[("branch", branch)]))
+                        .strong()
+                        .size(15.0),
+                );
+                ui.weak(tr(
+                    "Pull and Push use this remote branch, and the sidebar shows how far apart they are.",
+                ));
                 ui.add_space(6.0);
                 egui::ComboBox::from_id_salt("upstream")
                     .selected_text(choice.as_str())
@@ -204,8 +221,7 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                                     name.clone(),
                                 ]));
                             }
-                            (url != *old_url)
-                                .then(|| Action::Git(vec!["remote".into(), "set-url".into(), name, url]))
+                            (url != *old_url).then(|| Action::Git(vec!["remote".into(), "set-url".into(), name, url]))
                         }
                     })
                     .flatten()
@@ -217,7 +233,9 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 files,
             } => {
                 ui.label(RichText::new(tr("Stash changes")).strong().size(15.0));
-                ui.weak(tr("Saves the chosen changes, including new files, and removes them from the working tree."));
+                ui.weak(tr(
+                    "Saves the chosen changes, including new files, and removes them from the working tree.",
+                ));
                 ui.add_space(6.0);
                 name_input(ui, message, tr("Message (optional)"));
                 ui.add_space(4.0);
@@ -257,11 +275,16 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
             Dialog::Rebase(plan) => {
                 ui.set_width(560.0);
                 ui.label(
-                    RichText::new(trf("Interactive rebase onto {commit}", &[("commit", short(&plan.base))]))
-                        .strong()
-                        .size(15.0),
+                    RichText::new(trf(
+                        "Interactive rebase onto {commit}",
+                        &[("commit", short(&plan.base))],
+                    ))
+                    .strong()
+                    .size(15.0),
                 );
-                ui.weak(tr("Oldest commit first. Squash and fixup fold a commit into the one above it."));
+                ui.weak(tr(
+                    "Oldest commit first. Squash and fixup fold a commit into the one above it.",
+                ));
                 if plan.pushed {
                     ui.colored_label(
                         ui.visuals().warn_fg_color,
@@ -319,305 +342,8 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     })
                 });
             }
-            Dialog::Settings {
-                theme,
-                ai,
-                show_key,
-                test,
-                models,
-                gravatar,
-                editor,
-                terminal,
-                fetch_minutes,
-                language,
-                check_updates,
-                columns,
-            } => {
-                ui.set_width(560.0);
-                ui.label(RichText::new(tr("Settings")).strong().size(15.0));
-                ui.add_space(8.0);
-                egui::ScrollArea::vertical()
-                    .max_height(ui.ctx().content_rect().height() - 140.0)
-                    .show(ui, |ui| {
-                        ui.label(RichText::new(tr("Language")).strong());
-                        let label = |choice: Language| match choice {
-                            Language::System => format!("{} ({})", tr("System"), i18n::system().name()),
-                            other => other.name().to_string(),
-                        };
-                        egui::ComboBox::from_id_salt("language")
-                            .selected_text(label(*language))
-                            .width(180.0)
-                            .show_ui(ui, |ui| {
-                                for choice in Language::ALL {
-                                    if ui.selectable_label(*language == choice, label(choice)).clicked()
-                                        && *language != choice
-                                    {
-                                        *language = choice;
-                                        acts.push(Action::SetLanguage(choice));
-                                    }
-                                }
-                            });
-                        ui.add_space(14.0);
-                ui.label(RichText::new(tr("Theme")).strong());
-                ui.horizontal(|ui| {
-                    for (choice, label) in [
-                        (Theme::System, tr("System")),
-                        (Theme::Light, tr("Light")),
-                        (Theme::Dark, tr("Dark")),
-                    ] {
-                        if ui.radio(*theme == choice, label).clicked() && *theme != choice {
-                            *theme = choice;
-                            acts.push(Action::Theme(choice));
-                        }
-                    }
-                });
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("Size")).strong());
-                ui.horizontal(|ui| {
-                    let zoom = ui.ctx().zoom_factor();
-                    egui::ComboBox::from_id_salt("zoom")
-                        .selected_text(format!("{:.0}%", zoom * 100.0))
-                        .width(90.0)
-                        .show_ui(ui, |ui| {
-                            for percent in [80, 90, 100, 110, 125, 150, 175, 200] {
-                                let choice = percent as f32 / 100.0;
-                                if ui
-                                    .selectable_label((zoom - choice).abs() < 0.01, format!("{percent}%"))
-                                    .clicked()
-                                {
-                                    acts.push(Action::Zoom(choice));
-                                }
-                            }
-                        });
-                    ui.weak(trf(
-                        "Also {key}+Plus, {key}+Minus and {key}+0 anywhere in the app.",
-                        &[("key", if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" })],
-                    ));
-                });
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("Graph columns")).strong());
-                ui.horizontal(|ui| {
-                    let before = *columns;
-                    ui.checkbox(&mut columns.author, tr("Author"));
-                    ui.checkbox(&mut columns.date, tr("Date"));
-                    ui.checkbox(&mut columns.sha, tr("SHA"));
-                    if *columns != before {
-                        acts.push(Action::SetColumns(*columns));
-                    }
-                });
-                ui.weak(tr("You can also right-click the graph's header to choose them."));
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("Editor")).strong());
-                ui.horizontal(|ui| {
-                    let editors = [
-                        ("VS Code", "code"),
-                        ("VSCodium", "codium"),
-                        ("Cursor", "cursor"),
-                        ("Zed", "zed"),
-                        ("Sublime Text", "subl"),
-                        ("IntelliJ IDEA", "idea"),
-                        ("Fleet", "fleet"),
-                    ];
-                    let current = editors
-                        .iter()
-                        .find(|(_, c)| *c == editor.trim())
-                        .map_or(tr("Other"), |(name, _)| *name);
-                    egui::ComboBox::from_id_salt("editor")
-                        .selected_text(current)
-                        .width(140.0)
-                        .show_ui(ui, |ui| {
-                            for (name, command) in editors {
-                                if ui.selectable_label(editor.trim() == command, name).clicked() {
-                                    *editor = command.to_string();
-                                }
-                            }
-                        });
-                    ui.add(
-                        egui::TextEdit::singleline(editor)
-                            .hint_text("code")
-                            .desired_width(240.0),
-                    );
-                });
-                ui.weak(trf(
-                    "{key}+O opens the repository and Open file opens a file with this command; the path is passed as the last argument.",
-                    &[("key", if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" })],
-                ));
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("Terminal")).strong());
-                let examples = if cfg!(target_os = "macos") {
-                    "open -a iTerm"
-                } else if cfg!(windows) {
-                    "wt -d"
-                } else {
-                    "kitty --directory"
-                };
-                ui.add(
-                    egui::TextEdit::singleline(terminal)
-                        .hint_text(tr("Automatic"))
-                        .desired_width(240.0),
-                );
-                ui.weak(trf(
-                    "{key}+T opens the repository in this terminal; the folder is passed as the last argument, for example \
-                     {example}. Leave it empty to use the system's terminal.",
-                    &[("key", if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }), ("example", examples)],
-                ));
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("Fetch automatically")).strong());
-                let every = |minutes: u64| match minutes {
-                    0 => tr("Off").to_string(),
-                    60 => tr("Every hour").to_string(),
-                    m => trf("Every {count} minutes", &[("count", &m.to_string())]),
-                };
-                egui::ComboBox::from_id_salt("fetch")
-                    .selected_text(every(*fetch_minutes))
-                    .width(160.0)
-                    .show_ui(ui, |ui| {
-                        for minutes in [0, 5, 15, 30, 60] {
-                            if ui.selectable_label(*fetch_minutes == minutes, every(minutes)).clicked()
-                                && *fetch_minutes != minutes
-                            {
-                                *fetch_minutes = minutes;
-                                acts.push(Action::SetFetch(minutes));
-                            }
-                        }
-                    });
-                ui.weak(
-                    tr("Fetches the open repository in the background when you open it and then on this schedule. \
-                     Remotes that would ask for a password are skipped."),
-                );
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("Updates")).strong());
-                if ui.checkbox(check_updates, tr("Tell me when a new version of GitMe is out")).changed() {
-                    acts.push(Action::SetUpdateCheck(*check_updates));
-                }
-                ui.weak(tr("Asks GitHub for the latest release at most once a day. Nothing about you or your repositories is sent."));
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("Author pictures")).strong());
-                if ui.checkbox(gravatar, tr("Show author pictures from Gravatar")).changed() {
-                    acts.push(Action::SetGravatar(*gravatar));
-                }
-                ui.weak(
-                    tr("Sends a SHA-256 hash of each visible author's email address to gravatar.com. Pictures are cached \
-                     for a week, and authors without one keep their initials."),
-                );
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("AI commit messages")).strong());
-                ui.weak(
-                    tr("Optional. Works with any OpenAI-compatible API. When you click the sparkle button in the \
-                     commit box, the staged diff is sent to this endpoint; nothing is sent otherwise."),
-                );
-                ui.add_space(6.0);
-                egui::Grid::new("ai")
-                    .num_columns(2)
-                    .spacing([12.0, 6.0])
-                    .show(ui, |ui| {
-                        ui.label(tr("API endpoint URL"));
-                        ui.add(
-                            egui::TextEdit::singleline(&mut ai.endpoint)
-                                .hint_text("https://api.openai.com/v1")
-                                .desired_width(380.0),
-                        );
-                        ui.end_row();
-                        ui.label(tr("Model"));
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut ai.model)
-                                    .hint_text(tr("Optional: the endpoint's first model is used"))
-                                    .desired_width(if models.is_empty() { 380.0 } else { 270.0 }),
-                            );
-                            if !models.is_empty() {
-                                egui::ComboBox::from_id_salt("models")
-                                    .selected_text(tr("Choose"))
-                                    .width(100.0)
-                                    .show_ui(ui, |ui| {
-                                        for model in models.iter() {
-                                            ui.selectable_value(&mut ai.model, model.clone(), model);
-                                        }
-                                    });
-                            }
-                        });
-                        ui.end_row();
-                        ui.label(tr("Max input tokens"));
-                        ui.add(
-                            egui::DragValue::new(&mut ai.max_tokens)
-                                .range(1_000..=1_000_000)
-                                .speed(100),
-                        );
-                        ui.end_row();
-                        ui.label(tr("API key"));
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut ai.api_key)
-                                    .password(!*show_key)
-                                    .hint_text(tr("Leave empty for local models"))
-                                    .desired_width(340.0),
-                            );
-                            let (rect, eye) = ui.allocate_exact_size(egui::vec2(24.0, 20.0), egui::Sense::click());
-                            icons::eye(ui.painter(), rect.center(), ui.visuals().text_color(), !*show_key);
-                            if eye
-                                .on_hover_text(if *show_key { tr("Hide key") } else { tr("Show key") })
-                                .clicked()
-                            {
-                                *show_key = !*show_key;
-                            }
-                        });
-                        ui.end_row();
-                    });
-                ui.add_space(4.0);
-                ui.weak(tr("Stored only in GitMe's settings file, readable by your user account alone."));
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    let testing = matches!(test, Some(Ok(t)) if t == TESTING);
-                    let ready = !ai.endpoint.trim().is_empty() && !testing;
-                    if ui.add_enabled(ready, egui::Button::new(tr("Test connection"))).clicked() {
-                        *test = Some(Ok(TESTING.into()));
-                        acts.push(Action::TestAi(ai.clone()));
-                    }
-                    match test {
-                        Some(Ok(t)) if t == TESTING => {
-                            ui.spinner();
-                        }
-                        Some(Ok(message)) => {
-                            ui.colored_label(egui::Color32::from_rgb(108, 192, 112), message.as_str());
-                        }
-                        Some(Err(e)) => {
-                            ui.colored_label(ui.visuals().error_fg_color, e.as_str());
-                        }
-                        None => {}
-                    }
-                });
-                ui.add_space(14.0);
-                ui.label(RichText::new(tr("Keyboard shortcuts")).strong());
-                ui.add_space(4.0);
-                let key = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
-                let shortcuts = [
-                    (format!("{key}+P"), tr("Find and open a repository")),
-                    (format!("{key}+T"), tr("Open a terminal in the repository")),
-                    (format!("{key}+O"), tr("Open the repository in your editor")),
-                    (format!("F5  or  {key}+R"), tr("Refresh")),
-                    (format!("{key}+F"), tr("Search history")),
-                    ("Enter  /  Shift+Enter".into(), tr("Next / previous search match")),
-                    (format!("{key}+Tab  /  {key}+Shift+Tab"), tr("Next / previous tab")),
-                    (format!("{key}+W"), tr("Close the tab")),
-                    (format!("{key}+Z"), tr("Undo the last change on the branch")),
-                    (format!("{key}+Enter"), tr("Commit")),
-                    ("Up  /  Down".into(), tr("Move through commits")),
-                    ("Esc".into(), tr("Close the diff, file view, search or dialog")),
-                    (format!("{key}+Plus  /  Minus  /  0"), tr("Zoom in, out, reset")),
-                ];
-                egui::Grid::new("shortcuts")
-                    .num_columns(2)
-                    .spacing([18.0, 5.0])
-                    .show(ui, |ui| {
-                        for (keys, action) in &shortcuts {
-                            ui.label(RichText::new(keys).monospace());
-                            ui.label(*action);
-                            ui.end_row();
-                        }
-                    });
-                    });
-                ui.add_space(12.0);
-                if ui.button(tr("Close")).clicked() {
+            Dialog::Settings { .. } => {
+                if super::settings_dialog::show(ui, current, acts) {
                     done = Some(None);
                 }
             }
@@ -641,10 +367,10 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     ui.label(RichText::new(risk).monospace());
                 }
                 ui.add_space(6.0);
-                ui.label(
-                    tr("If you didn't set these up yourself, for example because the repository came from an \
-                     archive or another person, open it safely. GitMe then runs git with them turned off."),
-                );
+                ui.label(tr(
+                    "If you didn't set these up yourself, for example because the repository came from an \
+                     archive or another person, open it safely. GitMe then runs git with them turned off.",
+                ));
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     if ui.button(RichText::new(tr("Open safely")).strong()).clicked() {
@@ -680,7 +406,10 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                 let name = clone_name(url);
                 let dest = PathBuf::from(parent.trim()).join(name);
                 if !name.is_empty() && !parent.trim().is_empty() {
-                    ui.weak(trf("Will clone into {folder}", &[("folder", &dest.display().to_string())]));
+                    ui.weak(trf(
+                        "Will clone into {folder}",
+                        &[("folder", &dest.display().to_string())],
+                    ));
                 }
                 let ready = !name.is_empty() && !parent.trim().is_empty();
                 let url = url.trim().to_string();
