@@ -576,7 +576,7 @@ pub fn show(ui: &mut egui::Ui, dialog: &mut Dialog, acts: &mut Vec<Action>) -> b
                         (format!("{key}+Z"), tr("Undo the last change on the branch")),
                         (format!("{key}+Enter"), tr("Commit")),
                         ("Up  /  Down".into(), tr("Move through commits")),
-                        ("Esc".into(), tr("Close the diff, file view, search or dialog")),
+                        ("Esc".into(), tr("Close the diff, file view, search, dialog or selected commit")),
                         (format!("{key}+Plus  /  Minus  /  0"), tr("Zoom in, out, reset")),
                     ];
                     ui.add_space(6.0);

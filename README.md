@@ -248,7 +248,7 @@ General, Appearance, Editor and terminal, Fetching, AI commit messages and Keybo
 | `Ctrl/Cmd + Enter` | Commit |
 | `F5` | Refresh |
 | `↑` / `↓` | Move through commits |
-| `Esc` | Close the diff or the search bar |
+| `Esc` | Close the diff, file view, search bar or dialog; with none open, deselect the commit |
 
 Settings and the list of recent repositories are stored in your user config folder
 (`~/.config/gitme`, `%APPDATA%\gitme` or `~/Library/Application Support/gitme`).

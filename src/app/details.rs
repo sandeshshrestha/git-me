@@ -162,19 +162,25 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
                 cancel = ui.button(tr("Cancel")).clicked();
             });
         } else {
-            if !busy && detail.editable.is_ok() {
-                ui.horizontal_top(|ui| {
-                    let edit = ui
-                        .with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                            ui.add(egui::Button::new(tr("Edit message")).small())
-                                .on_hover_text(tr("Change the subject and description of this commit"))
-                        })
-                        .inner;
-                    if edit.clicked() {
+            ui.horizontal_top(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    if icons::button(ui, true, icons::close)
+                        .on_hover_text(tr("Close  (Esc)"))
+                        .clicked()
+                    {
+                        acts.push(Action::Select(Selection::Wip));
+                    }
+                    if !busy
+                        && detail.editable.is_ok()
+                        && ui
+                            .add(egui::Button::new(tr("Edit message")).small())
+                            .on_hover_text(tr("Change the subject and description of this commit"))
+                            .clicked()
+                    {
                         *editing = Some((subject.to_string(), body.trim().to_string()));
                     }
                 });
-            }
+            });
             ui.label(RichText::new(subject).strong().size(15.0));
             if !body.trim().is_empty() {
                 ui.add_space(4.0);

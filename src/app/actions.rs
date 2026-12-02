@@ -249,8 +249,10 @@ impl GitMe {
                         repo.diff = None;
                     } else if repo.file_view.is_some() {
                         repo.file_view = None;
-                    } else {
+                    } else if repo.search.is_some() {
                         repo.search = None;
+                    } else if repo.selection != Selection::Wip {
+                        self.select(Selection::Wip);
                     }
                 }
             }
