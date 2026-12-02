@@ -1,6 +1,6 @@
 [package]
 name = "gitme"
-version = "0.8.0"
+version = "0.9.0"
 description = "Free, open source Git client for Windows, macOS and Linux"
 license = "MIT"
 authors = ["Sandesh Shrestha"]
