@@ -270,3 +270,35 @@ pub fn gear(p: &Painter, c: Pos2, color: Color32) {
         p.line_segment([c + dir * 5.0, c + dir * 7.2], Stroke::new(2.2, color));
     }
 }
+
+pub fn new_branch(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.circle_stroke(c + vec2(-4.5, -5.0), 2.0, stroke);
+    p.circle_stroke(c + vec2(-4.5, 5.0), 2.0, stroke);
+    p.line_segment([c + vec2(-4.5, -3.0), c + vec2(-4.5, 3.0)], stroke);
+    p.line_segment([c + vec2(4.5, -7.5), c + vec2(4.5, -0.5)], stroke);
+    p.line_segment([c + vec2(1.0, -4.0), c + vec2(8.0, -4.0)], stroke);
+    let curve = [
+        c + vec2(4.5, 1.5),
+        c + vec2(4.5, 4.0),
+        c + vec2(-4.5, 1.0),
+        c + vec2(-4.5, 3.0),
+    ];
+    p.add(CubicBezierShape::from_points_stroke(
+        curve,
+        false,
+        Color32::TRANSPARENT,
+        stroke,
+    ));
+}
+
+pub fn plus(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.6, color);
+    p.line_segment([c + vec2(-6.0, 0.0), c + vec2(6.0, 0.0)], stroke);
+    p.line_segment([c + vec2(0.0, -6.0), c + vec2(0.0, 6.0)], stroke);
+}
+
+pub fn chevron_down(p: &Painter, c: Pos2, color: Color32) {
+    let points = vec![c + vec2(-3.5, -1.5), c + vec2(0.0, 2.0), c + vec2(3.5, -1.5)];
+    p.add(Shape::line(points, Stroke::new(1.5, color)));
+}

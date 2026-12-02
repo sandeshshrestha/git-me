@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 
 use eframe::egui;
 
-use super::{Action, GitMe, Repo, hint, tilde};
+use super::{Action, GitMe, Repo, hint, icons, theme, tilde};
 use crate::i18n::tr;
 
 impl GitMe {
@@ -75,15 +75,10 @@ impl GitMe {
         let paths = self.tab_paths();
         let bar = ui.visuals().extreme_bg_color;
         egui::Panel::top("tabs")
-            .frame(egui::Frame::new().fill(bar).inner_margin(egui::Margin {
-                left: 6,
-                right: 6,
-                top: 5,
-                bottom: 0,
-            }))
+            .frame(egui::Frame::new().fill(bar).inner_margin(egui::Margin::symmetric(8, 5)))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
+                    ui.spacing_mut().item_spacing.x = 4.0;
                     for (i, path) in paths.iter().enumerate() {
                         let name = path
                             .file_name()
@@ -98,49 +93,37 @@ impl GitMe {
                         let galley = ui
                             .painter()
                             .layout_no_wrap(name, egui::FontId::proportional(13.0), color);
-                        let size = egui::vec2((galley.size().x + 44.0).min(220.0), 28.0);
+                        let icon = if active { 22.0 } else { 0.0 };
+                        let size = egui::vec2((galley.size().x + icon + 46.0).min(240.0), 30.0);
                         let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
                         let hovered = ui.rect_contains_pointer(rect);
                         let painter = ui.painter_at(rect);
-                        let fill = if active {
-                            ui.visuals().panel_fill
-                        } else if hovered {
-                            ui.visuals().widgets.hovered.weak_bg_fill
-                        } else {
-                            bar
-                        };
-                        painter.rect_filled(
-                            rect,
-                            egui::CornerRadius {
-                                nw: 6,
-                                ne: 6,
-                                sw: 0,
-                                se: 0,
-                            },
-                            fill,
-                        );
+                        if active || hovered {
+                            painter.rect_filled(rect, 7.0, ui.visuals().widgets.inactive.weak_bg_fill);
+                        }
+                        let mut x = rect.left() + 12.0;
                         if active {
-                            let line = egui::Rect::from_min_size(rect.min, egui::vec2(rect.width(), 2.0));
-                            painter.rect_filled(line, 1.0, egui::Color32::from_rgb(94, 174, 255));
+                            icons::branch(&painter, egui::pos2(x + 7.0, rect.center().y), theme::ACCENT);
+                            x += icon;
                         }
                         let text_clip =
-                            egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 26.0, rect.bottom()));
+                            egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 30.0, rect.bottom()));
                         painter.with_clip_rect(text_clip).galley(
-                            egui::pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0),
+                            egui::pos2(x, rect.center().y - galley.size().y / 2.0),
                             galley,
                             color,
                         );
                         let close = egui::Rect::from_center_size(
-                            egui::pos2(rect.right() - 14.0, rect.center().y),
-                            egui::vec2(18.0, 18.0),
+                            egui::pos2(rect.right() - 17.0, rect.center().y),
+                            egui::vec2(22.0, 22.0),
                         );
                         let close_resp = ui.interact(close, resp.id.with("close"), egui::Sense::click());
                         if active || hovered {
                             if close_resp.hovered() {
-                                painter.rect_filled(close, 4.0, ui.visuals().widgets.hovered.bg_fill);
+                                painter.rect_filled(close, 5.0, ui.visuals().widgets.hovered.weak_bg_fill);
                             }
                             let c = close.center();
-                            let stroke = egui::Stroke::new(1.4, color);
+                            let stroke = egui::Stroke::new(1.5, color);
                             painter.line_segment([c + egui::vec2(-3.5, -3.5), c + egui::vec2(3.5, 3.5)], stroke);
                             painter.line_segment([c + egui::vec2(-3.5, 3.5), c + egui::vec2(3.5, -3.5)], stroke);
                         }
@@ -151,7 +134,7 @@ impl GitMe {
                         }
                         resp.on_hover_text(tilde(path));
                     }
-                    let add = ui.add_sized([28.0, 28.0], egui::Button::new("+").frame(false));
+                    let add = icons::button(ui, true, icons::plus);
                     if hint(
                         add,
                         tr("New tab  (Ctrl+P)"),
@@ -163,7 +146,7 @@ impl GitMe {
                         acts.push(Action::Palette);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
+                        ui.spacing_mut().item_spacing.x = 2.0;
                         self.repo_menu(ui, acts);
                     });
                 });

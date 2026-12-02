@@ -553,6 +553,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("Hide from graph", "Skjul fra grafen", "Dölj från grafen"),
     ("Hide key", "Skjul nøgle", "Dölj nyckel"),
     (
+        "Hover an icon for what it does",
+        "Hold musen over et ikon for at se, hvad det gør",
+        "Håll pekaren över en ikon för att se vad den gör",
+    ),
+    (
         "Hide sidebar  (Ctrl+B)",
         "Skjul sidepanelet  (Ctrl+B)",
         "Dölj sidopanelen  (Ctrl+B)",

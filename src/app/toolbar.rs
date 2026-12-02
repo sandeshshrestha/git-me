@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, RichText};
 
-use super::{Action, Dialog, GitMe, Repo, confirm, git_action, hint, icons, sidebar, tilde};
+use super::{Action, Dialog, GitMe, Repo, confirm, git_action, hint, icons, sidebar, theme, tilde};
 use crate::git::{self, RefKind, RepoState, Snapshot};
 use crate::i18n::{tr, trf};
 use crate::update;
@@ -23,35 +23,63 @@ impl GitMe {
                     let upstream = snap.branch.as_ref().and_then(|b| {
                         snap.refs.iter().find(|r| r.kind == RefKind::Local && &r.name == b)
                     });
-                    match &snap.branch {
-                        Some(branch) => {
-                            let resp = ui.label(RichText::new(branch).strong());
-                            let (ahead, behind) = upstream.map_or((0, 0), |r| sidebar::ahead_behind(&r.track));
-                            sidebar::track(ui, ahead, behind);
-                            let text = match upstream.and_then(|r| r.upstream.as_deref()) {
-                                Some(up) => trf(
-                                    "Tracking {upstream}\n{ahead} commit(s) to push, {behind} commit(s) to pull",
-                                    &[("upstream", up), ("ahead", &ahead.to_string()), ("behind", &behind.to_string())],
-                                ),
-                                None => tr("This branch has no upstream yet. Push it to publish it.").into(),
-                            };
-                            hint(resp, tr("Current branch"), &text, None);
-                        }
-                        None => {
-                            let resp = ui.label(RichText::new(tr("detached HEAD")).italics());
-                            hint(resp, tr("Not on a branch"), tr("Create a branch here to keep new commits."), None);
-                        }
-                    }
-                    ui.add_space(4.0);
-                    let branch = snap.branch.as_deref().unwrap_or("HEAD");
                     let (ahead, behind) = upstream.map_or((0, 0), |r| sidebar::ahead_behind(&r.track));
+                    let chip = egui::Frame::new()
+                        .fill(ui.visuals().widgets.inactive.weak_bg_fill)
+                        .stroke(egui::Stroke::new(1.0, ui.visuals().widgets.inactive.bg_fill))
+                        .corner_radius(7)
+                        .inner_margin(egui::Margin::symmetric(10, 0))
+                        .show(ui, |ui| {
+                            ui.set_height(30.0);
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                            icons::branch(ui.painter(), rect.center(), theme::ACCENT);
+                            match &snap.branch {
+                                Some(branch) => ui.label(theme::semibold(branch)),
+                                None => ui.label(RichText::new(tr("detached HEAD")).italics()),
+                            };
+                            sidebar::track(ui, ahead, behind);
+                            let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 16.0), egui::Sense::hover());
+                            icons::chevron_down(ui.painter(), rect.center(), ui.visuals().weak_text_color());
+                        })
+                        .response;
+                    let chip = ui.interact(chip.rect, chip.id.with("branches"), egui::Sense::click());
+                    let chip = match upstream.and_then(|r| r.upstream.as_deref()) {
+                        Some(up) => hint(
+                            chip,
+                            tr("Current branch"),
+                            &trf(
+                                "Tracking {upstream}\n{ahead} commit(s) to push, {behind} commit(s) to pull",
+                                &[("upstream", up), ("ahead", &ahead.to_string()), ("behind", &behind.to_string())],
+                            ),
+                            None,
+                        ),
+                        None if snap.branch.is_some() => hint(
+                            chip,
+                            tr("Current branch"),
+                            tr("This branch has no upstream yet. Push it to publish it."),
+                            None,
+                        ),
+                        None => hint(chip, tr("Not on a branch"), tr("Create a branch here to keep new commits."), None),
+                    };
+                    egui::Popup::menu(&chip).show(|ui| {
+                        for r in snap.refs.iter().filter(|r| r.kind == RefKind::Local) {
+                            let current = snap.branch.as_deref() == Some(r.name.as_str());
+                            if ui.add_enabled(idle && !current, egui::Button::new(&r.name)).clicked() {
+                                acts.push(git_action(&["switch", &r.name]));
+                            }
+                        }
+                    });
+                    ui.add_space(2.0);
+                    let branch = snap.branch.as_deref().unwrap_or("HEAD");
                     let group = egui::Frame::new()
-                        .fill(ui.visuals().extreme_bg_color)
+                        .fill(ui.visuals().widgets.inactive.weak_bg_fill)
                         .corner_radius(8)
                         .inner_margin(2);
                     let dot = |ui: &egui::Ui, resp: &egui::Response| {
                         let at = resp.rect.right_top() + egui::vec2(-6.0, 6.0);
-                        ui.painter().circle_filled(at, 3.0, egui::Color32::from_rgb(94, 174, 255));
+                        ui.painter().circle_filled(at, 5.0, ui.visuals().widgets.inactive.weak_bg_fill);
+                        ui.painter().circle_filled(at, 3.5, theme::ACCENT);
                     };
                     ui.add_enabled_ui(idle, |ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
@@ -123,7 +151,7 @@ impl GitMe {
                         group.show(ui, |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         let new_branch = hint(
-                            icons::button(ui, true, icons::branch),
+                            icons::button(ui, true, icons::new_branch),
                             tr("New branch"),
                             tr("Create a branch from the current commit and check it out."),
                             Some("git switch -c <name>"),
@@ -185,6 +213,8 @@ impl GitMe {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if repo.busy.is_some() || repo.loading {
                             ui.spinner();
+                        } else {
+                            ui.weak(tr("Hover an icon for what it does"));
                         }
                     });
                 });
@@ -202,7 +232,9 @@ impl GitMe {
         {
             acts.push(Action::OpenSettings);
         }
-        ui.separator();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(9.0, 18.0), egui::Sense::hover());
+        let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+        ui.painter().vline(rect.center().x, rect.y_range(), stroke);
         if hint(
             icons::button(ui, true, icons::new_repo),
             tr("New repository"),
@@ -249,8 +281,10 @@ impl GitMe {
                     ui.weak(trf("{count} commits", &[("count", &count)]));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(self.git_version.as_deref().unwrap_or(tr("git not found")));
-                    ui.weak("·");
+                    match self.git_version.as_deref() {
+                        Some(version) => ui.weak(version.replacen("git version", "git", 1)),
+                        None => ui.weak(tr("git not found")),
+                    };
                     if let Some(latest) = self.update() {
                         let link = ui.link(trf("Update to {version}", &[("version", latest)]));
                         if link.on_hover_text(update::PAGE).clicked() {
