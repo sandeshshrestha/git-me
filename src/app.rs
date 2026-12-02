@@ -9,6 +9,7 @@ mod messages;
 mod palette;
 mod sidebar;
 mod tabs;
+mod theme;
 mod toolbar;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -329,6 +330,7 @@ fn watch(
 impl GitMe {
     pub fn new(cc: &eframe::CreationContext) -> Self {
         let settings = Settings::load();
+        theme::install(&cc.egui_ctx);
         apply_theme(&cc.egui_ctx, settings.theme);
         cc.egui_ctx.set_zoom_factor(settings.zoom);
         crate::i18n::set(settings.language);
@@ -681,7 +683,11 @@ impl eframe::App for GitMe {
                     details::show(ui, repo, busy, ai_ready, &self.avatars, &mut acts)
                 });
             egui::CentralPanel::default()
-                .frame(egui::Frame::central_panel(ui.style()).inner_margin(0))
+                .frame(
+                    egui::Frame::central_panel(ui.style())
+                        .inner_margin(0)
+                        .fill(theme::graph_bg(ui.visuals())),
+                )
                 .show(ui, |ui| {
                     if repo.diff.is_some() {
                         diff_view::show(ui, repo, split, &mut acts);

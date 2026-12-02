@@ -313,3 +313,5 @@ can agree on the approach. Run `cargo fmt` and `cargo clippy` before sending a p
 ## License
 
 GitMe is released under the [MIT License](LICENSE).
+The bundled Inter typeface is by The Inter Project Authors and released under the
+[SIL Open Font License 1.1](assets/fonts/Inter-LICENSE.txt).
