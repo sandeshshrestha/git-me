@@ -196,7 +196,11 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                 remote_group(ui, repo, remote, selected, acts);
             }
         });
-        ui.interact(head.response.rect, head.response.id.with("menu"), Sense::click())
+        let label = head
+            .response
+            .rect
+            .with_min_x(head.response.rect.left() + ui.spacing().indent);
+        ui.interact(label, head.response.id.with("menu"), Sense::click())
             .context_menu(|ui| {
                 if ui.button(tr("Add remote…")).clicked() {
                     acts.push(Action::Dialog(Dialog::Remote {
