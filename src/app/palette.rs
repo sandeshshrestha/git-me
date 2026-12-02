@@ -56,6 +56,7 @@ pub fn show(
     let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, 80.0));
     let resp = egui::Modal::new(id).area(area).show(ctx, |ui| {
         ui.set_width(560.0);
+        ui.style_mut().interaction.selectable_labels = false;
         let input = ui.add(
             egui::TextEdit::singleline(&mut state.query)
                 .hint_text(tr("Search repositories"))
