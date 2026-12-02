@@ -112,36 +112,42 @@ impl Layout {
         let last = rows.len() - 1;
         let (above, head) = rows.split_at_mut(last);
         let head = &mut head[0];
-        let busy = |c: usize| {
-            head.segs
+        let touches = |s: &Seg| usize::from(s.from) == col || usize::from(s.to) == col;
+        let busy = head.segs.iter().any(|s| !s.lower && usize::from(s.from) == col)
+            || above
                 .iter()
-                .any(|s| !s.lower && usize::from(s.from) == c && c != col)
-                || above.iter().any(|r| {
-                    usize::from(r.col) == c
-                        || r.segs
-                            .iter()
-                            .any(|s| usize::from(s.from) == c || usize::from(s.to) == c)
-                })
-        };
-        let lane = (0..)
-            .flat_map(|d| [col.checked_sub(d), Some(col + d)])
-            .flatten()
-            .find(|&c| !busy(c))
-            .unwrap_or(col);
-        let dashed = |from, to, lower| Seg {
+                .any(|r| usize::from(r.col) == col || r.segs.iter().any(touches));
+        if busy {
+            let shift = |x: &mut u16| {
+                if usize::from(*x) >= col {
+                    *x += 1;
+                }
+            };
+            for row in above.iter_mut() {
+                shift(&mut row.col);
+                for seg in row.segs.iter_mut() {
+                    shift(&mut seg.from);
+                    shift(&mut seg.to);
+                }
+            }
+            for seg in head.segs.iter_mut().filter(|s| !s.lower) {
+                shift(&mut seg.from);
+            }
+            self.width += 1;
+        }
+        let dashed = |lower| Seg {
             dashed: true,
-            ..seg(from, to, color, lower)
+            ..seg(col, col, color, lower)
         };
         for row in above {
             let mut segs = std::mem::take(&mut row.segs).into_vec();
-            segs.extend([dashed(lane, lane, false), dashed(lane, lane, true)]);
+            segs.extend([dashed(false), dashed(true)]);
             row.segs = segs.into_boxed_slice();
         }
         let mut segs = std::mem::take(&mut head.segs).into_vec();
-        segs.push(dashed(lane, col, false));
+        segs.push(dashed(false));
         head.segs = segs.into_boxed_slice();
-        self.width = self.width.max(lane + 1);
-        self.wip_lane = Some((lane, color));
+        self.wip_lane = Some((col, color));
     }
 
     fn free_lane(&mut self) -> usize {
