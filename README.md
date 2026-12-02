@@ -40,8 +40,12 @@ every month. GitMe is a single native binary written in Rust:
   a **+N** chip stands in for the rest; hover it to list them all
 - Author, date and SHA columns in the graph, hidden by default: right-click the graph's header (or open
   **Settings**) to show them. Dates use your system's regional format
-- Sidebar with local branches, remote branches, tags and stashes; hide it with `Ctrl+B` to leave a strip of
-  icons
+- Sidebar with local branches, remote branches, tags and stashes. Hide it with the button at its bottom or
+  `Ctrl/Cmd + B` to leave a strip of icons
+- Icon toolbar: fetch, pull and push; new branch, stash and pop; undo. Hover any icon to see what it does and
+  the git command it runs. A dot on pull or push means there are commits waiting
+- The current branch sits in a chip at the left of the toolbar, with commits to push and pull; click it to
+  switch to another local branch
 - Add, rename and remove remotes and change their URLs: right-click **Remote** or a remote's name
 - File history (following renames) and blame for any file: right-click it, or use **History** and
   **Blame** in the diff
@@ -60,8 +64,8 @@ every month. GitMe is a single native binary written in Rust:
 - Colored diffs with line numbers for commits, staged and unstaged changes, unified or side by side,
   with the changed words inside each edited line highlighted. Changed PNG, JPEG and GIF images are shown
   before and after, side by side
-- Fetch, pull and push (sets the upstream for new branches automatically). Right-click **Pull** to merge
-  or rebase, and a branch to set or remove its upstream. When git needs a username,
+- Fetch, pull and push (sets the upstream for new branches automatically). Right-click the pull icon to
+  merge or rebase, and a branch to set or remove its upstream. When git needs a username,
   password or SSH key passphrase, GitMe asks in a dialog; your credential helper or SSH agent still
   works as usual
 - After a push, the link GitLab, GitHub, Gitea or Bitbucket prints for opening a merge or pull request
@@ -69,7 +73,7 @@ every month. GitMe is a single native binary written in Rust:
 - Checkout, create, rename, delete, merge, rebase and reset to branches from a right-click menu
 - Switching branches takes your uncommitted changes along: GitMe stashes them, switches and brings
   them back, leaving a copy in the stash only if they conflict with the new branch
-- Force push after amending or rebasing pushed commits: right-click a branch or the **Push** button. It
+- Force push after amending or rebasing pushed commits: right-click a branch or the push icon. It
   uses `--force-with-lease --recurse-submodules=on-demand`, so git refuses if the remote changed since your
   last fetch
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
@@ -79,7 +83,7 @@ every month. GitMe is a single native binary written in Rust:
   the branch): see every file that differs and open each diff
 - Stash all changes or only the files you pick, optionally keeping staged changes in place; apply,
   pop and drop
-- Undo the last change on a branch (commit, amend, merge, rebase, reset, pull and more) with **Undo**
+- Undo the last change on a branch (commit, amend, merge, rebase, reset, pull and more) with the undo icon
   or `Ctrl/Cmd + Z`; undoing a commit keeps its changes staged, and pushed work is never rewritten
 - Clone and create repositories
 - Open several repositories side by side in tabs; GitMe reopens them next time and only loads a tab
@@ -100,7 +104,7 @@ every month. GitMe is a single native binary written in Rust:
 - Shows **Update to x.y.z** next to the version number when a newer release is out
 - Refreshes automatically when the repository changes, and fetches the open repository in the background
   every 5 minutes (change or turn it off in **Settings**; remotes that need a password are skipped)
-- Light and dark themes, or follow the system
+- Light and dark themes, or follow the system, set in the Inter typeface
 - In English, Danish (dansk) or Swedish (svenska): GitMe follows your system language, and you can
   pick another in **Settings**
 
@@ -210,8 +214,9 @@ gh attestation verify GitMe-linux-x86_64.AppImage --repo sandeshshrestha/git-me
 
 ## Usage
 
-Open a repository from the start screen, with `Ctrl/Cmd + P`, or with **Open**, **Clone** or **New** at the right
-end of the tab strip. **Settings** next to them holds the theme and lists every keyboard shortcut. Then:
+Open a repository from the start screen, with `Ctrl/Cmd + P`, or with the open (folder), clone (arrow into a
+tray) or new (plus) icons at the right end of the tab strip. The gear next to them opens **Settings**, which
+holds the theme and lists every keyboard shortcut. Then:
 
 - **Click** a commit to see its message and changed files; click a file to see its diff.
 - **Click a commit hash** anywhere (details, diff, file history, blame) to jump to that commit in the graph.
@@ -219,14 +224,15 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 - **In a diff**, use **Stage hunk** on any hunk, or click lines (Shift-click for a range) and stage,
   unstage or discard just those lines.
 - **Split** / **Unified** in the diff header switches between side-by-side and single-column diffs.
-- **Double-click** a branch in the sidebar or its label in the graph to check it out.
+- **Double-click** a branch in the sidebar or its label in the graph to check it out, or pick it from the
+  branch chip in the toolbar.
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
   revert them together.
 - **Right-click a commit** and choose **Interactive rebase from here…** to rework the commits after it.
 - **Right-click** branches, tags, stashes, commits and files, in the sidebar or the graph, for everything
   else, including file history and blame. In a file's history, click a commit to see its details and
   files in the sidebar.
-- **Hover** any toolbar button to see what it does and which git command it runs.
+- **Hover** any toolbar icon to see what it does and which git command it runs.
 
 | Shortcut | Action |
 | --- | --- |
@@ -235,6 +241,7 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 | `Ctrl/Cmd + Tab` / `Ctrl/Cmd + Shift + Tab` | Next / previous tab |
 | `Ctrl/Cmd + Plus` / `Ctrl/Cmd + Minus` / `Ctrl/Cmd + 0` | Make everything larger / smaller / back to normal; GitMe remembers the size (also in **Settings**) |
 | `Ctrl/Cmd + W` | Close the tab |
+| `Ctrl/Cmd + B` | Hide or show the sidebar |
 | `Ctrl/Cmd + Z` | Undo the last change on the branch (when not typing in a text field) |
 | `Ctrl/Cmd + T` | Open the repository in a terminal (the system's, or the one chosen in Settings) |
 | `Ctrl/Cmd + O` | Open the repository in your editor (VS Code unless you pick another in Settings) |
@@ -242,7 +249,6 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 | `F5` | Refresh |
 | `↑` / `↓` | Move through commits |
 | `Esc` | Close the diff or the search bar |
-| `Ctrl/Cmd + +` / `-` / `0` | Zoom in, out, reset |
 
 Settings and the list of recent repositories are stored in your user config folder
 (`~/.config/gitme`, `%APPDATA%\gitme` or `~/Library/Application Support/gitme`).
