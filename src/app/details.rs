@@ -28,31 +28,42 @@ pub(super) fn file_row(
     selected: bool,
     button: Option<&str>,
 ) -> (egui::Response, bool) {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
-    let hovered = ui.rect_contains_pointer(rect);
-    let (fill, text, weak) = {
+    let (text, weak) = {
         let v = ui.visuals();
-        let fill = if selected {
-            Some(v.selection.bg_fill)
-        } else if hovered {
-            Some(v.widgets.hovered.weak_bg_fill)
+        if selected {
+            (v.selection.stroke.color, v.selection.stroke.color)
         } else {
-            None
-        };
-        let text = if selected {
-            v.selection.stroke.color
-        } else {
-            v.text_color()
-        };
-        (fill, text, if selected { text } else { v.weak_text_color() })
+            (v.text_color(), v.weak_text_color())
+        }
     };
-    let painter = ui.painter_at(rect);
-    if let Some(fill) = fill {
-        painter.rect_filled(rect, 6.0, fill);
+    let font = FontId::proportional(13.0);
+    let format = |color| egui::TextFormat::simple(font.clone(), color);
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = ui.available_width() - 36.0;
+    job.wrap.break_anywhere = true;
+    if let Some(old) = &file.old_path {
+        job.append(&format!("{old} › "), 0.0, format(weak));
     }
-    let cy = rect.center().y;
+    match file.path.rsplit_once('/') {
+        Some((dir, name)) => {
+            job.append(&format!("{dir}/"), 0.0, format(weak));
+            job.append(name, 0.0, format(text));
+        }
+        None => job.append(&file.path, 0.0, format(text)),
+    }
+    let galley = ui.painter().layout_job(job);
+
+    let height = (galley.size().y + 9.0).max(26.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let hovered = ui.rect_contains_pointer(rect);
+    let painter = ui.painter_at(rect);
+    if selected {
+        painter.rect_filled(rect, 6.0, ui.visuals().selection.bg_fill);
+    } else if hovered {
+        painter.rect_filled(rect, 6.0, ui.visuals().widgets.hovered.weak_bg_fill);
+    }
     let color = status_color(file.code);
-    let badge = Rect::from_center_size(pos2(rect.left() + 15.0, cy), vec2(18.0, 18.0));
+    let badge = Rect::from_center_size(pos2(rect.left() + 15.0, rect.top() + 13.0), vec2(18.0, 18.0));
     painter.rect_filled(badge, 5.0, color.gamma_multiply(0.18));
     painter.text(
         badge.center(),
@@ -63,40 +74,18 @@ pub(super) fn file_row(
     );
 
     let show_button = hovered && button.is_some();
-    let clip = Rect::from_min_max(
-        pos2(rect.left() + 32.0, rect.top()),
-        pos2(rect.right() - if show_button { 78.0 } else { 4.0 }, rect.bottom()),
+    let clip = rect.with_max_x(rect.right() - if show_button { 78.0 } else { 4.0 });
+    painter.with_clip_rect(clip).galley(
+        pos2(rect.left() + 32.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        text,
     );
-    let path_painter = painter.with_clip_rect(clip);
-    let font = FontId::proportional(13.0);
-    let mut x = clip.left();
-    if let Some(old) = &file.old_path {
-        x = path_painter
-            .text(
-                pos2(x, cy),
-                Align2::LEFT_CENTER,
-                format!("{old} › "),
-                font.clone(),
-                weak,
-            )
-            .right();
-    }
-    let (dir, name) = match file.path.rsplit_once('/') {
-        Some((dir, name)) => (format!("{dir}/"), name),
-        None => (String::new(), file.path.as_str()),
-    };
-    if !dir.is_empty() {
-        x = path_painter
-            .text(pos2(x, cy), Align2::LEFT_CENTER, dir, font.clone(), weak)
-            .right();
-    }
-    path_painter.text(pos2(x, cy), Align2::LEFT_CENTER, name, font, text);
 
     let mut clicked = false;
     if show_button && let Some(label) = button {
         let area = Rect::from_min_max(
             pos2(rect.right() - 74.0, rect.top() + 2.0),
-            pos2(rect.right() - 4.0, rect.bottom() - 2.0),
+            pos2(rect.right() - 4.0, rect.top() + 24.0),
         );
         clicked = ui
             .put(area, egui::Button::new(RichText::new(label).size(12.0)))
@@ -191,72 +180,89 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
             *editing = None;
         }
         ui.add_space(8.0);
-        egui::Grid::new("commit_meta")
-            .num_columns(2)
-            .spacing([10.0, 4.0])
-            .show(ui, |ui| {
-                ui.weak(tr("Commit"));
-                ui.horizontal(|ui| {
-                    let hash = RichText::new(detail.hash.get(..10).unwrap_or(&detail.hash)).monospace();
-                    if ui.link(hash).on_hover_text(tr("Show in the graph")).clicked() {
-                        acts.push(Action::Jump(detail.hash.clone()));
-                    }
-                    if ui.small_button(tr("Copy")).clicked() {
-                        ui.ctx().copy_text(detail.hash.clone());
-                    }
-                });
-                ui.end_row();
-                ui.weak(tr("Author"));
-                ui.horizontal(|ui| {
-                    let email = detail
-                        .author
-                        .rsplit_once('<')
-                        .map_or("", |(_, e)| e.trim_end_matches('>'));
-                    if let Some(picture) = avatars.get(email) {
-                        ui.add(egui::Image::new((picture.id(), vec2(20.0, 20.0))).corner_radius(5.0));
-                    }
-                    ui.label(&detail.author);
-                });
-                ui.end_row();
-                ui.weak(tr("Date"));
-                ui.label(&detail.date);
-                ui.end_row();
-                if let Some((status, signer)) = &detail.signature {
-                    let visuals = ui.visuals();
-                    let (text, color) = match status {
-                        'G' => (tr("Verified"), Color32::from_rgb(63, 185, 80)),
-                        'U' => (tr("Signed, key not trusted"), visuals.warn_fg_color),
-                        'X' | 'Y' => (tr("Signed, expired"), visuals.warn_fg_color),
-                        'R' => (tr("Signed with a revoked key"), visuals.error_fg_color),
-                        'B' => (tr("Bad signature"), visuals.error_fg_color),
-                        _ => (tr("Signed, can't be checked"), visuals.weak_text_color()),
-                    };
-                    ui.weak(tr("Signature"));
-                    let label = ui.colored_label(color, format!("{text}  {signer}").trim_end());
-                    if *status == 'E' {
-                        label.on_hover_text(tr(
-                            "Git couldn't check this signature: the signer's key isn't available, or for SSH \
-                             signatures gpg.ssh.allowedSignersFile isn't set up.",
-                        ));
-                    }
-                    ui.end_row();
-                }
-                if !detail.parents.is_empty() {
-                    ui.weak(tr("Parents"));
-                    ui.horizontal(|ui| {
-                        for parent in &detail.parents {
-                            if ui
-                                .link(RichText::new(super::short(parent)).monospace())
-                                .on_hover_text(tr("Show in the graph"))
-                                .clicked()
-                            {
-                                acts.push(Action::Jump(parent.clone()));
-                            }
-                        }
-                    });
-                    ui.end_row();
+        let keys = [tr("Commit"), tr("Author"), tr("Date"), tr("Signature"), tr("Parents")];
+        let key_width = keys
+            .iter()
+            .map(|k| {
+                ui.painter()
+                    .layout_no_wrap(k.to_string(), FontId::proportional(13.0), Color32::PLACEHOLDER)
+                    .size()
+                    .x
+            })
+            .fold(0.0, f32::max);
+        let meta = |ui: &mut egui::Ui, key: &str, value: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(
+                    vec2(key_width, 18.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width(key_width);
+                        ui.weak(key);
+                    },
+                );
+                ui.add_space(4.0);
+                value(ui);
+            });
+            ui.add_space(4.0);
+        };
+        meta(ui, tr("Commit"), &mut |ui| {
+            let hash = RichText::new(detail.hash.get(..10).unwrap_or(&detail.hash)).monospace();
+            if ui.link(hash).on_hover_text(tr("Show in the graph")).clicked() {
+                acts.push(Action::Jump(detail.hash.clone()));
+            }
+            if ui.small_button(tr("Copy")).clicked() {
+                ui.ctx().copy_text(detail.hash.clone());
+            }
+        });
+        meta(ui, tr("Author"), &mut |ui| {
+            let email = detail
+                .author
+                .rsplit_once('<')
+                .map_or("", |(_, e)| e.trim_end_matches('>'));
+            if let Some(picture) = avatars.get(email) {
+                ui.add(egui::Image::new((picture.id(), vec2(20.0, 20.0))).corner_radius(5.0));
+            }
+            ui.add(egui::Label::new(&detail.author).wrap());
+        });
+        meta(ui, tr("Date"), &mut |ui| {
+            ui.add(egui::Label::new(&detail.date).wrap());
+        });
+        if let Some((status, signer)) = &detail.signature {
+            meta(ui, tr("Signature"), &mut |ui| {
+                let visuals = ui.visuals();
+                let (text, color) = match status {
+                    'G' => (tr("Verified"), Color32::from_rgb(63, 185, 80)),
+                    'U' => (tr("Signed, key not trusted"), visuals.warn_fg_color),
+                    'X' | 'Y' => (tr("Signed, expired"), visuals.warn_fg_color),
+                    'R' => (tr("Signed with a revoked key"), visuals.error_fg_color),
+                    'B' => (tr("Bad signature"), visuals.error_fg_color),
+                    _ => (tr("Signed, can't be checked"), visuals.weak_text_color()),
+                };
+                let text = RichText::new(format!("{text}  {signer}").trim_end()).color(color);
+                let label = ui.add(egui::Label::new(text).wrap());
+                if *status == 'E' {
+                    label.on_hover_text(tr(
+                        "Git couldn't check this signature: the signer's key isn't available, or for SSH \
+                         signatures gpg.ssh.allowedSignersFile isn't set up.",
+                    ));
                 }
             });
+        }
+        if !detail.parents.is_empty() {
+            meta(ui, tr("Parents"), &mut |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for parent in &detail.parents {
+                        if ui
+                            .link(RichText::new(super::short(parent)).monospace())
+                            .on_hover_text(tr("Show in the graph"))
+                            .clicked()
+                        {
+                            acts.push(Action::Jump(parent.clone()));
+                        }
+                    }
+                });
+            });
+        }
         ui.add_space(6.0);
         ui.separator();
         ui.label(
