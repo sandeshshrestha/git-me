@@ -1,6 +1,7 @@
 use std::f32::consts::PI;
 
-use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, vec2};
+use eframe::egui::epaint::CubicBezierShape;
+use eframe::egui::{Color32, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, vec2};
 
 pub fn check(p: &Painter, c: Pos2, color: Color32) {
     let points = vec![c + vec2(-4.0, 0.2), c + vec2(-1.2, 3.0), c + vec2(4.0, -3.2)];
@@ -97,4 +98,102 @@ pub fn arrow(p: &Painter, c: Pos2, color: Color32, up: bool) {
         c + vec2(3.0, 1.5 * dir),
     ];
     p.add(Shape::line(head, Stroke::new(1.4, color)));
+}
+
+pub fn button(ui: &mut Ui, enabled: bool, draw: impl FnOnce(&Painter, Pos2, Color32)) -> Response {
+    ui.add_enabled_ui(enabled, |ui| {
+        let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
+        let visuals = ui.style().interact(&resp);
+        if resp.hovered() || resp.has_focus() {
+            ui.painter().rect_filled(rect, 6.0, visuals.weak_bg_fill);
+        }
+        draw(ui.painter(), rect.center(), visuals.fg_stroke.color);
+        resp
+    })
+    .inner
+}
+
+fn arc(c: Pos2, r: f32, from: f32, to: f32) -> impl Iterator<Item = Pos2> {
+    (0..=8).map(move |i| {
+        let a = (from + (to - from) * i as f32 / 8.0).to_radians();
+        c + r * vec2(a.cos(), a.sin())
+    })
+}
+
+fn head(p: &Painter, tip: Pos2, dir: f32, stroke: Stroke) {
+    let points = vec![tip + vec2(-3.5, -3.5 * dir), tip, tip + vec2(3.5, -3.5 * dir)];
+    p.add(Shape::line(points, stroke));
+}
+
+pub fn fetch(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    let c = c + vec2(0.0, -1.5);
+    let mut outline: Vec<Pos2> = vec![c + vec2(-1.8, 4.0)];
+    outline.extend(arc(c + vec2(-4.0, 1.0), 3.0, 90.0, 250.0));
+    outline.extend(arc(c + vec2(0.5, -1.5), 4.0, 200.0, 345.0));
+    outline.extend(arc(c + vec2(4.5, 1.2), 2.8, 270.0, 450.0));
+    outline.push(c + vec2(1.8, 4.0));
+    p.add(Shape::line(outline, stroke));
+    p.line_segment([c + vec2(0.0, -0.5), c + vec2(0.0, 7.5)], stroke);
+    head(p, c + vec2(0.0, 7.5), 1.0, stroke);
+}
+
+pub fn pull(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.line_segment([c + vec2(0.0, -6.5), c + vec2(0.0, 3.0)], stroke);
+    head(p, c + vec2(0.0, 3.0), 1.0, stroke);
+    p.line_segment([c + vec2(-6.0, 6.5), c + vec2(6.0, 6.5)], stroke);
+}
+
+pub fn push(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.line_segment([c + vec2(0.0, 6.5), c + vec2(0.0, -3.0)], stroke);
+    head(p, c + vec2(0.0, -3.0), -1.0, stroke);
+    p.line_segment([c + vec2(-6.0, -6.5), c + vec2(6.0, -6.5)], stroke);
+}
+
+pub fn branch(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.circle_stroke(c + vec2(-4.0, -5.0), 2.0, stroke);
+    p.circle_stroke(c + vec2(-4.0, 5.0), 2.0, stroke);
+    p.circle_stroke(c + vec2(4.5, -2.5), 2.0, stroke);
+    p.line_segment([c + vec2(-4.0, -3.0), c + vec2(-4.0, 3.0)], stroke);
+    let curve = [
+        c + vec2(4.5, -0.5),
+        c + vec2(4.5, 3.0),
+        c + vec2(-4.0, 0.5),
+        c + vec2(-4.0, 3.0),
+    ];
+    p.add(CubicBezierShape::from_points_stroke(
+        curve,
+        false,
+        Color32::TRANSPARENT,
+        stroke,
+    ));
+}
+
+pub fn stash(p: &Painter, c: Pos2, color: Color32, pop: bool) {
+    let stroke = Stroke::new(1.5, color);
+    let lid = Rect::from_min_max(c + vec2(-6.5, -6.5), c + vec2(6.5, -3.0));
+    p.rect_stroke(lid, 1.5, stroke, StrokeKind::Middle);
+    let body = vec![
+        c + vec2(-5.5, -3.0),
+        c + vec2(-5.5, 6.5),
+        c + vec2(5.5, 6.5),
+        c + vec2(5.5, -3.0),
+    ];
+    p.add(Shape::line(body, stroke));
+    let (from, to) = if pop { (4.5, -0.5) } else { (-0.5, 4.5) };
+    p.line_segment([c + vec2(0.0, from), c + vec2(0.0, to)], stroke);
+    head(p, c + vec2(0.0, to), if pop { -0.7 } else { 0.7 }, stroke);
+}
+
+pub fn undo(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    let mut hook = vec![c + vec2(-5.5, -2.5)];
+    hook.extend(arc(c + vec2(1.5, 1.0), 3.5, 270.0, 450.0));
+    hook.push(c + vec2(-1.5, 4.5));
+    p.add(Shape::line(hook, stroke));
+    let tip = vec![c + vec2(-2.5, -5.5), c + vec2(-5.5, -2.5), c + vec2(-2.5, 0.5)];
+    p.add(Shape::line(tip, stroke));
 }

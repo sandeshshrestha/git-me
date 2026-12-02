@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, RichText};
 
-use super::{Action, Dialog, GitMe, Repo, confirm, git_action, hint, sidebar, tilde};
+use super::{Action, Dialog, GitMe, Repo, confirm, git_action, hint, icons, sidebar, tilde};
 use crate::git::{self, RefKind, RepoState, Snapshot};
 use crate::i18n::{tr, trf};
 use crate::update;
@@ -15,7 +15,8 @@ impl GitMe {
         egui::Panel::top("toolbar")
             .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 6)))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                let row = egui::vec2(ui.available_width(), 32.0);
+                ui.allocate_ui_with_layout(row, egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     let Some(repo) = &self.repo else { return };
                     let snap = &repo.snap;
                     let idle = repo.busy.is_none();
@@ -41,11 +42,23 @@ impl GitMe {
                             hint(resp, tr("Not on a branch"), tr("Create a branch here to keep new commits."), None);
                         }
                     }
-                    ui.separator();
+                    ui.add_space(4.0);
                     let branch = snap.branch.as_deref().unwrap_or("HEAD");
+                    let (ahead, behind) = upstream.map_or((0, 0), |r| sidebar::ahead_behind(&r.track));
+                    let group = egui::Frame::new()
+                        .fill(ui.visuals().extreme_bg_color)
+                        .corner_radius(8)
+                        .inner_margin(2);
+                    let dot = |ui: &egui::Ui, resp: &egui::Response| {
+                        let at = resp.rect.right_top() + egui::vec2(-6.0, 6.0);
+                        ui.painter().circle_filled(at, 3.0, egui::Color32::from_rgb(94, 174, 255));
+                    };
                     ui.add_enabled_ui(idle, |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        group.show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
                         let fetch = hint(
-                            ui.button(tr("Fetch")),
+                            icons::button(ui, true, icons::fetch),
                             tr("Fetch"),
                             tr("Download new commits, branches and tags from every remote.\nYour files and branches are not changed."),
                             Some("git fetch --all --prune"),
@@ -54,7 +67,7 @@ impl GitMe {
                             acts.push(git_action(&["fetch", "--all", "--prune"]));
                         }
                         let pull = hint(
-                            ui.button(tr("Pull")),
+                            icons::button(ui, true, icons::pull),
                             tr("Pull"),
                             &trf(
                                 "Fetch the upstream of {branch} and bring its new commits into your working copy.\nRight-click to choose merge or rebase.",
@@ -62,6 +75,9 @@ impl GitMe {
                             ),
                             Some("git pull"),
                         );
+                        if behind > 0 {
+                            dot(ui, &pull);
+                        }
                         if pull.clicked() {
                             acts.push(git_action(&["pull"]));
                         }
@@ -84,12 +100,15 @@ impl GitMe {
                             ),
                         };
                         let push = hint(
-                            ui.add_enabled(snap.branch.is_some(), egui::Button::new(tr("Push"))),
+                            icons::button(ui, snap.branch.is_some(), icons::push),
                             tr("Push"),
                             &push_text,
                             Some("git push"),
                         )
                         .on_disabled_hover_text(tr("Check out a branch to push."));
+                        if ahead > 0 {
+                            dot(ui, &push);
+                        }
                         if let Some(branch) = &snap.branch {
                             if push.clicked() {
                                 acts.push(Action::Push(branch.clone()));
@@ -100,9 +119,11 @@ impl GitMe {
                                 }
                             });
                         }
-                        ui.separator();
+                        });
+                        group.show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
                         let new_branch = hint(
-                            ui.button(tr("Branch")),
+                            icons::button(ui, true, icons::branch),
                             tr("New branch"),
                             tr("Create a branch from the current commit and check it out."),
                             Some("git switch -c <name>"),
@@ -115,7 +136,7 @@ impl GitMe {
                             }));
                         }
                         let stash = hint(
-                            ui.button(tr("Stash")),
+                            icons::button(ui, true, |p, c, color| icons::stash(p, c, color, false)),
                             tr("Stash"),
                             tr("Save uncommitted changes, including new files, and clean the working tree. You can pick which files.\nBring them back later with Pop."),
                             Some("git stash push --include-untracked"),
@@ -134,7 +155,7 @@ impl GitMe {
                             }));
                         }
                         let pop = hint(
-                            ui.add_enabled(!snap.stashes.is_empty(), egui::Button::new(tr("Pop"))),
+                            icons::button(ui, !snap.stashes.is_empty(), |p, c, color| icons::stash(p, c, color, true)),
                             tr("Pop"),
                             tr("Restore the most recent stash and remove it from the stash list."),
                             Some("git stash pop"),
@@ -143,7 +164,7 @@ impl GitMe {
                         if pop.clicked() {
                             acts.push(git_action(&["stash", "pop"]));
                         }
-                        ui.separator();
+                        });
                         let undo = snap.undo.as_ref();
                         let ready = undo.is_some_and(|u| u.blocked.is_none());
                         let text = match undo {
@@ -151,7 +172,7 @@ impl GitMe {
                             None => tr("Nothing to undo on this branch.").to_string(),
                         };
                         let button = hint(
-                            ui.add_enabled(ready, egui::Button::new(tr("Undo"))),
+                            icons::button(ui, ready, icons::undo),
                             tr("Undo  (Ctrl+Z)"),
                             &text,
                             undo.map(|u| u.args.join(" ")).as_deref().map(|a| format!("git {a}")).as_deref(),

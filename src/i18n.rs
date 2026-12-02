@@ -198,7 +198,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Blame vid denna commit",
     ),
     ("Blame of", "Blame af", "Blame för"),
-    ("Branch", "Gren", "Gren"),
     ("Browse for a folder…", "Vælg en mappe…", "Välj en mapp…"),
     ("Browse…", "Gennemse…", "Bläddra…"),
     ("COMMIT MESSAGE", "COMMITBESKED", "COMMITMEDDELANDE"),
@@ -1110,7 +1109,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Ikke-committede ændringer beholdes; git nægter, hvis de ville blive overskrevet.",
         "Ändringar som inte är committade behålls; git vägrar om de skulle skrivas över.",
     ),
-    ("Undo", "Fortryd", "Ångra"),
     ("Undo  (Ctrl+Z)", "Fortryd  (Ctrl+Z)", "Ångra  (Ctrl+Z)"),
     (
         "Undo \"{change}\"? {keeps}",
