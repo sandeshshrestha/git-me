@@ -3,7 +3,7 @@ use eframe::egui::{
     pos2, vec2,
 };
 
-use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, short};
+use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, short, sidebar};
 use crate::avatar::Avatars;
 use std::collections::HashMap;
 
@@ -420,9 +420,8 @@ fn wip_row(ui: &egui::Ui, rect: Rect, resp: &egui::Response, cols: &Columns, rep
 pub struct Label {
     text: String,
     current: bool,
-    local: bool,
+    kind: Option<RefKind>,
     remote: bool,
-    tag: bool,
 }
 
 pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<Oid, Vec<Label>> {
@@ -435,12 +434,11 @@ pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<Oid, Vec<Label>
     for (hash, refs) in by_commit {
         let mut labels = Vec::new();
         for r in &refs {
-            let label = |current, local, remote, tag| Label {
+            let label = |current, remote| Label {
                 text: r.name.clone(),
                 current,
-                local,
+                kind: Some(r.kind),
                 remote,
-                tag,
             };
             match r.kind {
                 RefKind::Local if hidden.hides_local(&r.name) => {}
@@ -451,20 +449,20 @@ pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<Oid, Vec<Label>
                     let remote = refs
                         .iter()
                         .any(|o| o.kind == RefKind::Remote && tracks(&o.name, &r.name));
-                    labels.push(label(current, true, remote, false));
+                    labels.push(label(current, remote));
                 }
                 RefKind::Remote => {
                     let paired = refs
                         .iter()
                         .any(|o| o.kind == RefKind::Local && !hidden.hides_local(&o.name) && tracks(&r.name, &o.name));
                     if !paired {
-                        labels.push(label(false, false, true, false));
+                        labels.push(label(false, true));
                     }
                 }
-                RefKind::Tag => labels.push(label(false, false, false, true)),
+                RefKind::Tag => labels.push(label(false, false)),
             }
         }
-        labels.sort_by_key(|l| (!l.current, !l.local, l.tag));
+        labels.sort_by_key(|l| (!l.current, l.kind != Some(RefKind::Local), l.kind == Some(RefKind::Tag)));
         if !labels.is_empty()
             && let Some(hash) = Oid::parse(hash)
         {
@@ -475,16 +473,27 @@ pub fn build_labels(snap: &Snapshot, hidden: &Hidden) -> HashMap<Oid, Vec<Label>
         let head_label = Label {
             text: "HEAD".into(),
             current: true,
-            local: false,
+            kind: None,
             remote: false,
-            tag: false,
         };
         all.entry(head).or_default().insert(0, head_label);
     }
     all
 }
 
-fn ref_pill(painter: &Painter, left: f32, cy: f32, label: &Label, color: Color32, bg: Color32, text: Color32) -> Rect {
+#[allow(clippy::too_many_arguments)]
+fn ref_pill(
+    painter: &Painter,
+    left: f32,
+    cy: f32,
+    max_w: f32,
+    label: &Label,
+    color: Color32,
+    bg: Color32,
+    text: Color32,
+) -> Rect {
+    let tag = label.kind == Some(RefKind::Tag);
+    let local = label.kind == Some(RefKind::Local);
     let fill = if label.current {
         color
     } else {
@@ -492,15 +501,15 @@ fn ref_pill(painter: &Painter, left: f32, cy: f32, label: &Label, color: Color32
     };
     let ink = if label.current { Color32::WHITE } else { text };
     let galley = painter.layout_no_wrap(label.text.clone(), FontId::proportional(12.5), ink);
-    let lead = if label.tag || label.current { 15.0 } else { 0.0 };
-    let icons_w = if label.local { 18.0 } else { 0.0 } + if label.remote { 17.0 } else { 0.0 };
-    let text_w = galley.size().x.min(REFS_W - 48.0 - lead - icons_w);
+    let lead = if tag || label.current { 15.0 } else { 0.0 };
+    let icons_w = if local { 18.0 } else { 0.0 } + if label.remote { 17.0 } else { 0.0 };
+    let text_w = galley.size().x.min(max_w - 14.0 - lead - icons_w);
     let pill = Rect::from_min_size(pos2(left, cy - 11.0), vec2(7.0 + lead + text_w + icons_w + 7.0, 22.0));
     painter.rect_filled(pill, 11.0, fill);
     painter.rect_stroke(pill, 11.0, Stroke::new(1.0, color), egui::StrokeKind::Inside);
     let inner = painter.with_clip_rect(pill.shrink(1.0));
     let mut x = pill.left() + 7.0;
-    if label.tag {
+    if tag {
         icons::tag(&inner, pos2(x + 5.0, cy), ink);
     } else if label.current {
         icons::check(&inner, pos2(x + 5.0, cy), ink);
@@ -511,7 +520,7 @@ fn ref_pill(painter: &Painter, left: f32, cy: f32, label: &Label, color: Color32
         .with_clip_rect(text_clip)
         .galley(pos2(x, cy - galley.size().y / 2.0), galley, ink);
     x += text_w;
-    if label.local {
+    if local {
         icons::laptop(&inner, pos2(x + 11.0, cy), ink);
         x += 18.0;
     }
@@ -549,7 +558,7 @@ fn commit_row(
             Color32::from_rgb(255, 190, 70).gamma_multiply(strength),
         );
     }
-    row_tint(&painter, rect, cols, color, selected, resp.hovered());
+    row_tint(&painter, rect, cols, color, selected, ui.rect_contains_pointer(rect));
 
     let graph = painter.with_clip_rect(Rect::from_min_max(
         pos2(rect.left(), rect.top()),
@@ -562,34 +571,39 @@ fn commit_row(
         let refs_painter =
             painter.with_clip_rect(Rect::from_min_max(rect.min, pos2(cols.graph_left - 4.0, rect.bottom())));
         let visuals = ui.visuals();
+        let (bg, ink) = (visuals.panel_fill, visuals.strong_text_color());
+        let more = (labels.len() > 1)
+            .then(|| refs_painter.layout_no_wrap(format!("+{}", labels.len() - 1), FontId::proportional(11.5), ink));
+        let chip_w = more.as_ref().map_or(0.0, |g| g.size().x + 15.0);
+        let left = rect.left() + 10.0;
         let pill = ref_pill(
             &refs_painter,
-            rect.left() + 10.0,
+            left,
             node.y,
+            REFS_W - 34.0 - chip_w,
             first,
             color,
-            visuals.panel_fill,
-            visuals.strong_text_color(),
+            bg,
+            ink,
         );
+        let mut hit = pill;
+        if let Some(galley) = more {
+            let chip = Rect::from_min_size(pos2(pill.right() + 3.0, pill.top()), vec2(chip_w - 3.0, pill.height()));
+            refs_painter.rect_filled(chip, 6.0, color.lerp_to_gamma(bg, 0.78));
+            refs_painter.rect_stroke(chip, 6.0, Stroke::new(1.0, color), egui::StrokeKind::Inside);
+            refs_painter.galley(chip.center() - galley.size() / 2.0, galley, ink);
+            hit = hit.union(chip);
+        }
         graph.line_segment(
-            [pos2(pill.right(), node.y), node],
+            [pos2(hit.right(), node.y), node],
             Stroke::new(1.5, color.gamma_multiply(0.8)),
         );
-        if labels.len() > 1 {
-            refs_painter.text(
-                pos2(cols.graph_left - 8.0, node.y),
-                Align2::RIGHT_CENTER,
-                format!("+{}", labels.len() - 1),
-                FontId::proportional(11.0),
-                ui.visuals().weak_text_color(),
-            );
-        }
-        if ui.rect_contains_pointer(pill) {
-            let all: Vec<&str> = labels.iter().map(|l| l.text.as_str()).collect();
-            resp.clone().on_hover_text(all.join("\n"));
-            if resp.double_clicked() && first.local && !first.current {
-                acts.push(git_action(&["switch", &first.text]));
-            }
+        let id = egui::Id::unique(("labels", commit.hash));
+        if labels.len() == 1 {
+            let pill_resp = ui.interact(pill, id, Sense::click()).on_hover_text(&first.text);
+            label_actions(&pill_resp, repo, commit, first, acts);
+        } else {
+            label_list(ui, id, hit, color, labels, repo, commit, acts);
         }
     }
 
@@ -686,12 +700,85 @@ fn commit_row(
         }
     }
     match stash {
-        Some(stash) => resp.context_menu(|ui| super::sidebar::stash_menu(ui, stash, acts)),
+        Some(stash) => resp.context_menu(|ui| sidebar::stash_menu(ui, stash, acts)),
         None if repo.marked.len() > 1 && repo.marked.contains(&commit.hash) => {
             resp.context_menu(|ui| marked_menu(ui, repo, acts))
         }
         None => resp.context_menu(|ui| commit_menu(ui, repo, commit, acts)),
     };
+}
+
+#[allow(clippy::too_many_arguments)]
+fn label_list(
+    ui: &egui::Ui,
+    id: egui::Id,
+    hit: Rect,
+    color: Color32,
+    labels: &[Label],
+    repo: &Repo,
+    commit: &Commit,
+    acts: &mut Vec<Action>,
+) {
+    let ctx = ui.ctx();
+    let pointer = ctx.pointer_hover_pos();
+    let shown: Option<Rect> = ctx.memory(|m| m.data.get_temp(id));
+    let over = |r: Rect| pointer.is_some_and(|p| r.contains(p));
+    let keep = shown.is_some_and(|r| over(r.expand(4.0)) || egui::Popup::is_any_open(ctx));
+    if !over(hit) && !keep {
+        if shown.is_some() {
+            ctx.memory_mut(|m| m.data.remove::<Rect>(id));
+        }
+        return;
+    }
+    let area = egui::Area::new(id)
+        .order(egui::Order::Foreground)
+        .fixed_pos(hit.min - vec2(6.0, 6.0))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).inner_margin(5).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                for label in labels {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(REFS_W - 20.0, 22.0), Sense::click());
+                    let visuals = ui.visuals();
+                    ref_pill(
+                        ui.painter(),
+                        rect.left(),
+                        rect.center().y,
+                        REFS_W - 20.0,
+                        label,
+                        color,
+                        visuals.panel_fill,
+                        visuals.strong_text_color(),
+                    );
+                    label_actions(&resp.on_hover_text(&label.text), repo, commit, label, acts);
+                }
+            });
+        });
+    ctx.memory_mut(|m| m.data.insert_temp(id, area.response.rect));
+}
+
+fn label_actions(resp: &egui::Response, repo: &Repo, commit: &Commit, label: &Label, acts: &mut Vec<Action>) {
+    let snap = &repo.snap;
+    let found = snap
+        .refs
+        .iter()
+        .find(|r| Some(r.kind) == label.kind && r.name == label.text);
+    let checkout = match found {
+        _ if !resp.double_clicked() || label.current => None,
+        Some(r) if r.kind == RefKind::Local => Some(git_action(&["switch", &r.name])),
+        Some(r) if r.kind == RefKind::Remote => {
+            sidebar::remote_of(snap, r).map(|remote| sidebar::checkout_remote(snap, r, &format!("{remote}/")))
+        }
+        _ => None,
+    };
+    if let Some(checkout) = checkout {
+        acts.push(checkout);
+    } else if resp.clicked() {
+        acts.push(Action::Select(Selection::Commit(commit.hash.to_string())));
+    }
+    resp.context_menu(|ui| match found {
+        Some(r) => sidebar::ref_menu(ui, snap, r, acts),
+        None => commit_menu(ui, repo, commit, acts),
+    });
 }
 
 fn marks_after_click(repo: &Repo, index: usize, range: bool) -> std::collections::BTreeSet<Oid> {

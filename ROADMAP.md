@@ -13,10 +13,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 
 ## Features and polish
 
-- When one commit has several branches or tags, show the first label with a "+N" chip for the rest,
-  and list them all when the row is hovered.
-- Right-clicking a branch, tag or stash label in the graph opens the same menu as that item in the
-  sidebar, instead of the commit menu.
 - Git worktrees.
 
 ## Distribution

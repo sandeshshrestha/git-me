@@ -419,12 +419,32 @@ fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&
         });
 }
 
-fn checkout_remote(snap: &Snapshot, r: &Ref, prefix: &str) -> Action {
+pub fn remote_of<'a>(snap: &'a Snapshot, r: &Ref) -> Option<&'a str> {
+    snap.remotes
+        .iter()
+        .filter(|m| r.name.strip_prefix(m.as_str()).is_some_and(|b| b.starts_with('/')))
+        .max_by_key(|m| m.len())
+        .map(String::as_str)
+}
+
+pub fn checkout_remote(snap: &Snapshot, r: &Ref, prefix: &str) -> Action {
     let local = &r.name[prefix.len()..];
     if snap.refs.iter().any(|l| l.kind == RefKind::Local && l.name == local) {
         git_action(&["switch", local])
     } else {
         git_action(&["switch", "--track", &r.name])
+    }
+}
+
+pub fn ref_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, acts: &mut Vec<Action>) {
+    match r.kind {
+        RefKind::Local => local_menu(ui, snap, r, snap.branch.as_deref() == Some(r.name.as_str()), acts),
+        RefKind::Remote => {
+            if let Some(remote) = remote_of(snap, r) {
+                remote_menu(ui, snap, r, remote, &format!("{remote}/"), acts);
+            }
+        }
+        RefKind::Tag => tag_menu(ui, snap, r, acts),
     }
 }
 

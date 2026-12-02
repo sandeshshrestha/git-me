@@ -36,7 +36,8 @@ every month. GitMe is a single native binary written in Rust:
   highlighted in the graph; stepping to a match in older history loads it automatically
 - Commit graph of all branches, remotes and tags, with colored lanes, author pictures from Gravatar
   (initials when an author has none; can be turned off in **Settings**) and branch labels
-  that show whether a branch exists locally, on a remote, or both
+  that show whether a branch exists locally, on a remote, or both. When a commit has several labels,
+  a **+N** chip stands in for the rest; hover it to list them all
 - Author, date and SHA columns in the graph, hidden by default: right-click the graph's header (or open
   **Settings**) to show them. Dates use your system's regional format
 - Sidebar with local branches, remote branches, tags and stashes
@@ -206,12 +207,13 @@ end of the tab strip. **Settings** next to them holds the theme and lists every 
 - **In a diff**, use **Stage hunk** on any hunk, or click lines (Shift-click for a range) and stage,
   unstage or discard just those lines.
 - **Split** / **Unified** in the diff header switches between side-by-side and single-column diffs.
-- **Double-click** a branch in the sidebar to check it out.
+- **Double-click** a branch in the sidebar or its label in the graph to check it out.
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
   revert them together.
 - **Right-click a commit** and choose **Interactive rebase from here…** to rework the commits after it.
-- **Right-click** branches, tags, stashes, commits and files for everything else, including file
-  history and blame. In a file's history, click a commit to see its details and files in the sidebar.
+- **Right-click** branches, tags, stashes, commits and files, in the sidebar or the graph, for everything
+  else, including file history and blame. In a file's history, click a commit to see its details and
+  files in the sidebar.
 - **Hover** any toolbar button to see what it does and which git command it runs.
 
 | Shortcut | Action |

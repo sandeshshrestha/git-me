@@ -249,7 +249,7 @@ pub fn locate(path: &Path) -> Result<(PathBuf, PathBuf), String> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub struct Oid {
     len: u8,
     bytes: [u8; 32],
