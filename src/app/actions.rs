@@ -82,6 +82,33 @@ pub(super) fn confirm(text: impl Into<String>, args: &[&str]) -> Action {
     Action::Confirm(text.into(), args.iter().map(|s| s.to_string()).collect())
 }
 
+pub(super) fn reset_menu(
+    ui: &mut egui::Ui,
+    label: String,
+    head: &str,
+    target: &str,
+    name: &str,
+    acts: &mut Vec<Action>,
+) {
+    ui.menu_button(label, |ui| {
+        if ui.button(tr("Soft: keep changes staged")).clicked() {
+            acts.push(git_action(&["reset", "--soft", target]));
+        }
+        if ui.button(tr("Mixed: keep changes unstaged")).clicked() {
+            acts.push(git_action(&["reset", "--mixed", target]));
+        }
+        if ui.button(tr("Hard: discard all changes…")).clicked() {
+            acts.push(confirm(
+                trf(
+                    "Reset {head} to {commit} and discard all uncommitted changes?",
+                    &[("head", head), ("commit", name)],
+                ),
+                &["reset", "--hard", target],
+            ));
+        }
+    });
+}
+
 fn push_args(snap: &git::Snapshot, branch: &str) -> Result<Vec<String>, String> {
     let local = snap.refs.iter().find(|r| r.kind == RefKind::Local && r.name == branch);
     if let Some(upstream) = local.and_then(|r| r.upstream.as_deref()) {

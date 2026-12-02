@@ -3,7 +3,7 @@ use eframe::egui::{
     collapsing_header::CollapsingState, pos2, vec2,
 };
 
-use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons};
+use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, reset_menu};
 use crate::git::{self, Ref, RefKind, Snapshot, Stash};
 use crate::i18n::{tr, trf};
 
@@ -448,6 +448,11 @@ pub fn ref_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, acts: &mut Vec<Acti
     }
 }
 
+fn branch_reset(ui: &mut egui::Ui, head: &str, target: &str, name: &str, acts: &mut Vec<Action>) {
+    let label = trf("Reset {head} to {branch}", &[("head", head), ("branch", name)]);
+    reset_menu(ui, label, head, target, name, acts);
+}
+
 fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: &mut Vec<Action>) {
     let name = r.name.as_str();
     let head = snap.branch.as_deref().unwrap_or("HEAD");
@@ -473,6 +478,7 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
         {
             acts.push(Action::Compare(head.to_string(), name.to_string()));
         }
+        branch_reset(ui, head, &format!("refs/heads/{name}"), name, acts);
         ui.separator();
     }
     if current && ui.button(tr("Pull")).clicked() {
@@ -593,6 +599,7 @@ fn remote_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, remote: &str, prefix
     {
         acts.push(Action::Compare(head.to_string(), r.name.clone()));
     }
+    branch_reset(ui, head, &format!("refs/remotes/{}", r.name), &r.name, acts);
     ui.separator();
     if ui.button(tr("Copy name")).clicked() {
         ui.ctx().copy_text(r.name.clone());
@@ -613,6 +620,8 @@ fn tag_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, acts: &mut Vec<Action>)
     if ui.button(tr("Checkout")).clicked() {
         acts.push(git_action(&["switch", "--detach", name]));
     }
+    let head = snap.branch.as_deref().unwrap_or("HEAD");
+    branch_reset(ui, head, &format!("refs/tags/{name}"), name, acts);
     let remote = snap.remotes.iter().find(|r| *r == "origin").or(snap.remotes.first());
     if let Some(remote) = remote {
         if ui.button(trf("Push to {remote}", &[("remote", remote)])).clicked() {

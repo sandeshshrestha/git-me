@@ -26,7 +26,7 @@ use crate::git::{self, CommitDetail, Diff, DiffTarget, Oid, Snapshot};
 use crate::settings::{Ai, GraphColumns, Hidden, Settings, Theme};
 use crate::update;
 use crate::worker::{Msg, Worker};
-use actions::{Action, confirm, git_action};
+use actions::{Action, confirm, git_action, reset_menu};
 
 const PAGE: usize = 2000;
 

@@ -65,7 +65,7 @@ every month. GitMe is a single native binary written in Rust:
   works as usual
 - After a push, the link GitLab, GitHub, Gitea or Bitbucket prints for opening a merge or pull request
   appears in a banner; click it to open the page in your browser
-- Checkout, create, rename, delete, merge and rebase branches from a right-click menu
+- Checkout, create, rename, delete, merge, rebase and reset to branches from a right-click menu
 - Switching branches takes your uncommitted changes along: GitMe stashes them, switches and brings
   them back, leaving a copy in the stash only if they conflict with the new branch
 - Force push after amending or rebasing pushed commits: right-click a branch or the **Push** button. It

@@ -3,7 +3,7 @@ use eframe::egui::{
     pos2, vec2,
 };
 
-use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, short, sidebar};
+use super::{Action, Dialog, Repo, Selection, git_action, icons, reset_menu, short, sidebar};
 use crate::avatar::Avatars;
 use std::collections::HashMap;
 
@@ -878,23 +878,14 @@ fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<A
     if ui.button(tr("Revert")).clicked() {
         acts.push(git_action(&[&["revert", "--no-edit"], mainline, &[hash]].concat()));
     }
-    ui.menu_button(trf("Reset {head} to here", &[("head", head)]), |ui| {
-        if ui.button(tr("Soft: keep changes staged")).clicked() {
-            acts.push(git_action(&["reset", "--soft", hash]));
-        }
-        if ui.button(tr("Mixed: keep changes unstaged")).clicked() {
-            acts.push(git_action(&["reset", "--mixed", hash]));
-        }
-        if ui.button(tr("Hard: discard all changes…")).clicked() {
-            acts.push(confirm(
-                trf(
-                    "Reset {head} to {commit} and discard all uncommitted changes?",
-                    &[("head", head), ("commit", short(hash))],
-                ),
-                &["reset", "--hard", hash],
-            ));
-        }
-    });
+    reset_menu(
+        ui,
+        trf("Reset {head} to here", &[("head", head)]),
+        head,
+        hash,
+        short(hash),
+        acts,
+    );
     if repo.snap.branch.is_some()
         && repo.snap.head.as_deref() != Some(hash)
         && ui

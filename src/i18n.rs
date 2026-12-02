@@ -827,6 +827,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("Repository URL", "Repository-URL", "Repo-URL"),
     ("Reset {head} to here", "Nulstil {head} hertil", "Återställ {head} hit"),
     (
+        "Reset {head} to {branch}",
+        "Nulstil {head} til {branch}",
+        "Återställ {head} till {branch}",
+    ),
+    (
         "Reset {head} to {commit} and discard all uncommitted changes?",
         "Nulstil {head} til {commit} og kassér alle ikke-committede ændringer?",
         "Återställ {head} till {commit} och kasta alla ändringar som inte är committade?",
