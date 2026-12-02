@@ -525,6 +525,7 @@ impl GitMe {
                     args.insert(1, "--progress".into());
                     git::run_with_progress(&path, &args, &report)
                 }
+                None if args[0] == "switch" => git::switch_keeping_changes(&path, &args),
                 None => git::run(&path, &args),
             };
             Msg::Done(path, result.map(|_| ()))

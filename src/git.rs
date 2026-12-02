@@ -1430,6 +1430,33 @@ pub struct RebasePlan {
     pub pushed: bool,
 }
 
+pub fn switch_keeping_changes(repo: &Path, args: &[String]) -> Result<String, String> {
+    let top = || run(repo, &["rev-parse", "-q", "--verify", "refs/stash"]).unwrap_or_default();
+    let before = top();
+    run(
+        repo,
+        &[
+            "stash",
+            "push",
+            "-m",
+            tr("Changes carried over while switching branches"),
+        ],
+    )?;
+    if top() == before {
+        return run(repo, args);
+    }
+    if let Err(e) = run(repo, args) {
+        run(repo, &["stash", "pop"])?;
+        return Err(e);
+    }
+    run(repo, &["stash", "pop"]).map_err(|e| {
+        format!(
+            "{}\n{e}",
+            tr("Switched, but your changes conflict with this branch. Resolve the conflicts; a copy stays in the stash.")
+        )
+    })
+}
+
 pub fn rebase_plan(repo: &Path, base: &str) -> Result<RebasePlan, String> {
     if run(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() {
         return Err(tr("Check out a branch to rebase it.").into());
@@ -1657,6 +1684,39 @@ mod tests {
                 .unwrap()
                 .contains("dirty.txt")
         );
+    }
+
+    fn switch_with_changes(name: &str, local_first_line: &str) -> (PathBuf, Result<String, String>) {
+        let dir = repo(name, "1\n2\n3\n4\n5\n6\n7\n");
+        run(&dir, &["switch", "-qc", "other"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n2\n3\n4\n5\n6\n7\n").unwrap();
+        run(&dir, &["commit", "-qam", "other"]).unwrap();
+        run(&dir, &["switch", "-q", "-"]).unwrap();
+        std::fs::write(dir.join("f.txt"), format!("{local_first_line}\n2\n3\n4\n5\n6\nseven\n")).unwrap();
+        let args = ["switch".to_string(), "other".to_string()];
+        let result = switch_keeping_changes(&dir, &args);
+        (dir, result)
+    }
+
+    #[test]
+    fn switching_carries_changes_to_the_other_branch() {
+        let (dir, result) = switch_with_changes("carry", "1");
+        result.unwrap();
+        assert_eq!(run(&dir, &["branch", "--show-current"]).unwrap().trim(), "other");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("f.txt")).unwrap(),
+            "one\n2\n3\n4\n5\n6\nseven\n"
+        );
+        assert!(run(&dir, &["stash", "list"]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn switching_keeps_conflicting_changes_in_the_stash() {
+        let (dir, result) = switch_with_changes("carry-conflict", "uno");
+        assert!(result.is_err());
+        assert_eq!(run(&dir, &["branch", "--show-current"]).unwrap().trim(), "other");
+        assert_eq!(run(&dir, &["stash", "list"]).unwrap().lines().count(), 1);
+        assert!(std::fs::read_to_string(dir.join("f.txt")).unwrap().contains("<<<<<<<"));
     }
 
     #[test]

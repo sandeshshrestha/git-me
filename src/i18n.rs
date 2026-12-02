@@ -208,6 +208,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Ret emne og beskrivelse for denne commit",
         "Ändra rubrik och beskrivning för denna commit",
     ),
+    (
+        "Changes carried over while switching branches",
+        "Ændringer taget med ved skift af gren",
+        "Ändringar som följde med vid byte av gren",
+    ),
     ("Changes from", "Ændringer fra", "Ändringar från"),
     ("Check again", "Tjek igen", "Kontrollera igen"),
     (
@@ -983,6 +988,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("Subject", "Emne", "Rubrik"),
     ("Submodules", "Undermoduler", "Undermoduler"),
     ("Swap", "Byt om", "Byt plats"),
+    (
+        "Switched, but your changes conflict with this branch. Resolve the conflicts; a copy stays in the stash.",
+        "Skiftet, men dine ændringer er i konflikt med denne gren. Løs konflikterne; en kopi bliver i stash.",
+        "Bytt, men dina ändringar krockar med denna gren. Lös konflikterna; en kopia ligger kvar i stashen.",
+    ),
     ("System", "System", "System"),
     ("Tags", "Tags", "Taggar"),
     (
