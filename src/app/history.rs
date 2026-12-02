@@ -724,7 +724,7 @@ fn label_list(
     let shown: Option<Rect> = ctx.memory(|m| m.data.get_temp(id));
     let over = |r: Rect| pointer.is_some_and(|p| r.contains(p));
     let keep = shown.is_some_and(|r| over(r.expand(4.0)) || egui::Popup::is_any_open(ctx));
-    if !over(hit) && !keep {
+    if !ui.rect_contains_pointer(hit) && !keep {
         if shown.is_some() {
             ctx.memory_mut(|m| m.data.remove::<Rect>(id));
         }
