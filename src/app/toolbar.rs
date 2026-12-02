@@ -39,12 +39,10 @@ impl GitMe {
                                 None => ui.label(RichText::new(tr("detached HEAD")).italics()),
                             };
                             sidebar::track(ui, ahead, behind);
-                            let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 16.0), egui::Sense::hover());
-                            icons::chevron_down(ui.painter(), rect.center(), ui.visuals().weak_text_color());
                         })
                         .response;
-                    let chip = ui.interact(chip.rect, chip.id.with("branches"), egui::Sense::click());
-                    let chip = match upstream.and_then(|r| r.upstream.as_deref()) {
+                    let chip = ui.interact(chip.rect, chip.id.with("branch"), egui::Sense::hover());
+                    match upstream.and_then(|r| r.upstream.as_deref()) {
                         Some(up) => hint(
                             chip,
                             tr("Current branch"),
@@ -62,14 +60,6 @@ impl GitMe {
                         ),
                         None => hint(chip, tr("Not on a branch"), tr("Create a branch here to keep new commits."), None),
                     };
-                    egui::Popup::menu(&chip).show(|ui| {
-                        for r in snap.refs.iter().filter(|r| r.kind == RefKind::Local) {
-                            let current = snap.branch.as_deref() == Some(r.name.as_str());
-                            if ui.add_enabled(idle && !current, egui::Button::new(&r.name)).clicked() {
-                                acts.push(git_action(&["switch", &r.name]));
-                            }
-                        }
-                    });
                     ui.add_space(2.0);
                     let branch = snap.branch.as_deref().unwrap_or("HEAD");
                     let group = egui::Frame::new()

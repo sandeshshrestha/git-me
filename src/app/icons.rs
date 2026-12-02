@@ -298,11 +298,6 @@ pub fn plus(p: &Painter, c: Pos2, color: Color32) {
     p.line_segment([c + vec2(0.0, -6.0), c + vec2(0.0, 6.0)], stroke);
 }
 
-pub fn chevron_down(p: &Painter, c: Pos2, color: Color32) {
-    let points = vec![c + vec2(-3.5, -1.5), c + vec2(0.0, 2.0), c + vec2(3.5, -1.5)];
-    p.add(Shape::line(points, Stroke::new(1.5, color)));
-}
-
 pub fn sliders(p: &Painter, c: Pos2, color: Color32) {
     let stroke = Stroke::new(1.5, color);
     p.line_segment([c + vec2(-7.0, -3.5), c + vec2(1.0, -3.5)], stroke);

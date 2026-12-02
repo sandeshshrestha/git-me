@@ -44,8 +44,7 @@ every month. GitMe is a single native binary written in Rust:
   `Ctrl/Cmd + B` to leave a strip of icons
 - Icon toolbar: fetch, pull and push; new branch, stash and pop; undo. Hover any icon to see what it does and
   the git command it runs. A dot on pull or push means there are commits waiting
-- The current branch sits in a chip at the left of the toolbar, with commits to push and pull; click it to
-  switch to another local branch
+- The current branch sits in a chip at the left of the toolbar, with commits to push and pull
 - Add, rename and remove remotes and change their URLs: right-click **Remote** or a remote's name
 - File history (following renames) and blame for any file: right-click it, or use **History** and
   **Blame** in the diff
@@ -224,8 +223,7 @@ General, Appearance, Editor and terminal, Fetching, AI commit messages and Keybo
 - **In a diff**, use **Stage hunk** on any hunk, or click lines (Shift-click for a range) and stage,
   unstage or discard just those lines.
 - **Split** / **Unified** in the diff header switches between side-by-side and single-column diffs.
-- **Double-click** a branch in the sidebar or its label in the graph to check it out, or pick it from the
-  branch chip in the toolbar.
+- **Double-click** a branch in the sidebar or its label in the graph to check it out.
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
   revert them together.
 - **Right-click a commit** and choose **Interactive rebase from here…** to rework the commits after it.
