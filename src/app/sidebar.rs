@@ -145,7 +145,7 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     let hidden = &repo.hidden;
     let selected = match &repo.selection {
         Selection::Commit(hash) => Some(hash.as_str()),
-        Selection::Wip => None,
+        Selection::Wip | Selection::Nothing => None,
     };
     let of_kind = |kind| snap.refs.iter().filter(move |r: &&Ref| r.kind == kind);
 

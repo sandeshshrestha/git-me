@@ -221,6 +221,7 @@ fn keyboard(ui: &egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
     }
     let current = match &repo.selection {
         Selection::Wip => (wip == 1).then_some(0),
+        Selection::Nothing => None,
         Selection::Commit(hash) => repo.snap.commits.iter().position(|c| c.hash == *hash).map(|i| i + wip),
     };
     let next = match current {
@@ -798,7 +799,7 @@ fn marks_after_click(repo: &Repo, index: usize, range: bool) -> std::collections
     let mut marks = repo.marked.clone();
     let current = match &repo.selection {
         Selection::Commit(hash) => commits.iter().position(|c| c.hash == *hash),
-        Selection::Wip => None,
+        Selection::Wip | Selection::Nothing => None,
     };
     if marks.is_empty()
         && let Some(i) = current

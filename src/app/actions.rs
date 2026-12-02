@@ -251,8 +251,8 @@ impl GitMe {
                         repo.file_view = None;
                     } else if repo.search.is_some() {
                         repo.search = None;
-                    } else if repo.selection != Selection::Wip {
-                        self.select(Selection::Wip);
+                    } else if repo.selection != Selection::Nothing {
+                        self.select(Selection::Nothing);
                     }
                 }
             }

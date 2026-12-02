@@ -121,8 +121,8 @@ fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, up
 
 pub fn show(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, avatars: &Avatars, acts: &mut Vec<Action>) {
     match repo.selection.clone() {
-        Selection::Wip => working_tree(ui, repo, busy, ai_ready, acts),
         Selection::Commit(hash) => commit(ui, repo, &hash, busy, avatars, acts),
+        _ => working_tree(ui, repo, busy, ai_ready, acts),
     }
 }
 
@@ -168,7 +168,7 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
                         .on_hover_text(tr("Close  (Esc)"))
                         .clicked()
                     {
-                        acts.push(Action::Select(Selection::Wip));
+                        acts.push(Action::Select(Selection::Nothing));
                     }
                     if !busy
                         && detail.editable.is_ok()
@@ -402,6 +402,16 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
     let status = &repo.snap.status;
     egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.add_space(6.0);
+        ui.horizontal_top(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                if icons::button(ui, true, icons::close)
+                    .on_hover_text(tr("Close  (Esc)"))
+                    .clicked()
+                {
+                    acts.push(Action::Select(Selection::Nothing));
+                }
+            });
+        });
         if section_header(
             ui,
             tr("Unstaged"),

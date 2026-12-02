@@ -34,6 +34,7 @@ const PAGE: usize = 2000;
 
 #[derive(Clone, PartialEq, Eq)]
 enum Selection {
+    Nothing,
     Wip,
     Commit(String),
 }
@@ -677,7 +678,9 @@ impl eframe::App for GitMe {
                     .default_size(220.0)
                     .show(ui, |ui| sidebar::show(ui, repo, &mut acts));
             }
-            if repo.selection != Selection::Wip || repo.wip_rows() == 1 {
+            if matches!(repo.selection, Selection::Commit(_))
+                || (repo.selection == Selection::Wip && repo.wip_rows() == 1)
+            {
                 egui::Panel::right("details")
                     .resizable(true)
                     .default_size(340.0)

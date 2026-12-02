@@ -118,7 +118,7 @@ fn history(ui: &mut egui::Ui, repo: &Repo, commits: &[crate::git::FileCommit], a
     }
     let selected = match &repo.selection {
         Selection::Commit(hash) => Some(hash.as_str()),
-        Selection::Wip => None,
+        Selection::Wip | Selection::Nothing => None,
     };
     ui.spacing_mut().item_spacing.y = 0.0;
     egui::ScrollArea::vertical()
@@ -212,7 +212,7 @@ fn blame(ui: &mut egui::Ui, repo: &Repo, lines: &[crate::git::BlameLine], acts: 
     let numbers = char_w * 6.0;
     let selected = match &repo.selection {
         Selection::Commit(hash) => Some(hash.as_str()),
-        Selection::Wip => None,
+        Selection::Wip | Selection::Nothing => None,
     };
     let shade = ui.visuals().faint_bg_color;
     ui.spacing_mut().item_spacing.y = 0.0;
