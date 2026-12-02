@@ -16,8 +16,6 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
 - The uncommitted-changes (WIP) row is drawn above the newest commit, so it looks like it belongs to
   that commit's branch. Connect it to the checked-out commit instead, with a dashed line in the
   checked-out branch's lane.
-- Selecting the WIP row leaves the right panel empty even when files have changed. It should list
-  the changed files so they can be staged and committed from there.
 
 ## Features and polish
 

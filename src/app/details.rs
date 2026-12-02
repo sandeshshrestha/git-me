@@ -281,89 +281,88 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
 
 fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, acts: &mut Vec<Action>) {
     let staged = repo.snap.status.staged.len();
-    if staged == 0 && !repo.amend && repo.message.is_empty() && repo.snap.state == RepoState::Clean {
-        return;
-    }
-    egui::Panel::bottom("commit_box").show(ui, |ui| {
-        ui.add_space(6.0);
-        if repo.snap.state == RepoState::Merging && repo.message.is_empty() {
-            ui.weak(tr(
-                "Finishing a merge: leave the message empty and press Continue above to use the default message.",
-            ));
-        }
-        let editor = ui.add_enabled(
-            !repo.generating,
-            egui::TextEdit::multiline(&mut repo.message)
-                .hint_text(tr("Commit message"))
-                .desired_rows(4)
-                .desired_width(f32::INFINITY)
-                .margin(egui::Margin {
-                    left: 6,
-                    right: 32,
-                    top: 4,
-                    bottom: 4,
-                }),
-        );
-        let spot = Rect::from_min_size(
-            pos2(editor.rect.right() - 29.0, editor.rect.top() + 3.0),
-            vec2(26.0, 26.0),
-        );
-        egui::Area::new(egui::Id::unique("generate"))
-            .order(egui::Order::Middle)
-            .fixed_pos(spot.min)
-            .show(ui.ctx(), |ui| {
-                if repo.generating {
-                    ui.add_sized(spot.size(), egui::Spinner::new());
-                    return;
-                }
-                let (rect, button) = ui.allocate_exact_size(spot.size(), Sense::click());
-                let enabled = staged > 0 || !ai_ready;
-                let violet = if ui.visuals().dark_mode {
-                    Color32::from_rgb(166, 128, 255)
-                } else {
-                    Color32::from_rgb(112, 76, 214)
-                };
-                if enabled && button.hovered() {
-                    ui.painter().rect_filled(rect, 6.0, violet.gamma_multiply(0.18));
-                }
-                let color = if enabled { violet } else { violet.gamma_multiply(0.4) };
-                icons::sparkle(ui.painter(), rect.center(), color);
-                let tip = match (ai_ready, enabled) {
-                    (false, _) => tr("Generate commit messages with AI: set up an endpoint in Settings"),
-                    (true, true) => tr("Generate a commit message from the staged changes with AI"),
-                    (true, false) => tr("Stage some changes first, then generate a commit message with AI"),
-                };
-                let button = button.on_hover_text(tip);
-                if enabled && button.clicked() {
-                    acts.push(if ai_ready {
-                        Action::Generate
-                    } else {
-                        Action::OpenSettings
-                    });
-                }
-            });
-        ui.horizontal(|ui| {
-            if ui.checkbox(&mut repo.amend, tr("Amend")).changed() && repo.amend && repo.message.trim().is_empty() {
-                acts.push(Action::PrefillAmend);
+    if staged > 0 || repo.amend || !repo.message.is_empty() || repo.snap.state != RepoState::Clean {
+        egui::Panel::bottom("commit_box").show(ui, |ui| {
+            ui.add_space(6.0);
+            if repo.snap.state == RepoState::Merging && repo.message.is_empty() {
+                ui.weak(tr(
+                    "Finishing a merge: leave the message empty and press Continue above to use the default message.",
+                ));
             }
-            let can_commit = !busy && !repo.message.trim().is_empty() && (repo.amend || staged > 0);
-            let label = match (repo.amend, staged) {
-                (true, _) => tr("Amend commit").to_string(),
-                (false, 1) => tr("Commit 1 file").to_string(),
-                (false, n) => trf("Commit {count} files", &[("count", &n.to_string())]),
-            };
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = ui
-                    .add_enabled(can_commit, egui::Button::new(label))
-                    .on_hover_text(tr("Ctrl+Enter"));
-                let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
-                if button.clicked() || (shortcut && can_commit) {
-                    acts.push(Action::Commit);
+            let editor = ui.add_enabled(
+                !repo.generating,
+                egui::TextEdit::multiline(&mut repo.message)
+                    .hint_text(tr("Commit message"))
+                    .desired_rows(4)
+                    .desired_width(f32::INFINITY)
+                    .margin(egui::Margin {
+                        left: 6,
+                        right: 32,
+                        top: 4,
+                        bottom: 4,
+                    }),
+            );
+            let spot = Rect::from_min_size(
+                pos2(editor.rect.right() - 29.0, editor.rect.top() + 3.0),
+                vec2(26.0, 26.0),
+            );
+            egui::Area::new(egui::Id::unique("generate"))
+                .order(egui::Order::Middle)
+                .fixed_pos(spot.min)
+                .show(ui.ctx(), |ui| {
+                    if repo.generating {
+                        ui.add_sized(spot.size(), egui::Spinner::new());
+                        return;
+                    }
+                    let (rect, button) = ui.allocate_exact_size(spot.size(), Sense::click());
+                    let enabled = staged > 0 || !ai_ready;
+                    let violet = if ui.visuals().dark_mode {
+                        Color32::from_rgb(166, 128, 255)
+                    } else {
+                        Color32::from_rgb(112, 76, 214)
+                    };
+                    if enabled && button.hovered() {
+                        ui.painter().rect_filled(rect, 6.0, violet.gamma_multiply(0.18));
+                    }
+                    let color = if enabled { violet } else { violet.gamma_multiply(0.4) };
+                    icons::sparkle(ui.painter(), rect.center(), color);
+                    let tip = match (ai_ready, enabled) {
+                        (false, _) => tr("Generate commit messages with AI: set up an endpoint in Settings"),
+                        (true, true) => tr("Generate a commit message from the staged changes with AI"),
+                        (true, false) => tr("Stage some changes first, then generate a commit message with AI"),
+                    };
+                    let button = button.on_hover_text(tip);
+                    if enabled && button.clicked() {
+                        acts.push(if ai_ready {
+                            Action::Generate
+                        } else {
+                            Action::OpenSettings
+                        });
+                    }
+                });
+            ui.horizontal(|ui| {
+                if ui.checkbox(&mut repo.amend, tr("Amend")).changed() && repo.amend && repo.message.trim().is_empty() {
+                    acts.push(Action::PrefillAmend);
                 }
+                let can_commit = !busy && !repo.message.trim().is_empty() && (repo.amend || staged > 0);
+                let label = match (repo.amend, staged) {
+                    (true, _) => tr("Amend commit").to_string(),
+                    (false, 1) => tr("Commit 1 file").to_string(),
+                    (false, n) => trf("Commit {count} files", &[("count", &n.to_string())]),
+                };
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let button = ui
+                        .add_enabled(can_commit, egui::Button::new(label))
+                        .on_hover_text(tr("Ctrl+Enter"));
+                    let shortcut = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
+                    if button.clicked() || (shortcut && can_commit) {
+                        acts.push(Action::Commit);
+                    }
+                });
             });
+            ui.add_space(6.0);
         });
-        ui.add_space(6.0);
-    });
+    }
 
     let open = repo.diff.as_ref().map(|(t, _)| t);
     let status = &repo.snap.status;
