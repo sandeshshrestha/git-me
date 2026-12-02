@@ -164,7 +164,11 @@ pub fn show(ui: &mut egui::Ui, dialog: &mut Dialog, acts: &mut Vec<Action>) -> b
         ne: 0,
         se: 0,
     };
-    let nav_fill = if v.dark_mode { theme::graph_bg(&v) } else { v.faint_bg_color };
+    let nav_fill = if v.dark_mode {
+        theme::graph_bg(&v)
+    } else {
+        v.faint_bg_color
+    };
     ui.painter().rect_filled(nav, corner, nav_fill);
     ui.painter()
         .vline(nav.right(), nav.y_range(), v.widgets.noninteractive.bg_stroke);
