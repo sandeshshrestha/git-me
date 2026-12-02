@@ -127,6 +127,7 @@ struct Repo {
     view_h: f32,
     busy: Option<Busy>,
     review: Option<String>,
+    rejected: Option<String>,
     fetched: Option<Instant>,
     fetching: bool,
     queue: VecDeque<(Vec<String>, Option<String>)>,
@@ -445,6 +446,7 @@ impl GitMe {
             view_h: 0.0,
             busy: None,
             review: None,
+            rejected: None,
             fetched: None,
             fetching: false,
             queue: VecDeque::new(),
@@ -653,6 +655,7 @@ impl eframe::App for GitMe {
             let busy = repo.busy.is_some();
             Self::state_banner(ui, &repo.snap, &mut acts);
             Self::review_banner(ui, repo, &mut acts);
+            Self::rejected_banner(ui, repo, &mut acts);
             egui::Panel::left("sidebar")
                 .resizable(true)
                 .default_size(220.0)

@@ -176,6 +176,17 @@ pub fn review_link(output: &str) -> Option<String> {
     None
 }
 
+pub fn rejected_branch(error: &str) -> Option<String> {
+    error.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("! [rejected]")?;
+        if !rest.ends_with("(non-fast-forward)") && !rest.ends_with("(fetch first)") {
+            return None;
+        }
+        let (local, _) = rest.split_once(" -> ")?;
+        Some(local.trim().to_string())
+    })
+}
+
 fn is_progress(line: &str) -> bool {
     let line = line.strip_prefix("remote: ").unwrap_or(line);
     line.contains("% (") || line.ends_with(", done.")
@@ -1697,6 +1708,19 @@ mod tests {
             run(&dir, &["diff", "--cached", "--name-only"])
                 .unwrap()
                 .contains("dirty.txt")
+        );
+    }
+
+    #[test]
+    fn finds_the_branch_of_a_rejected_push() {
+        let error = "To ssh://git.example.com/shop.git\n ! [rejected]        dev -> dev (non-fast-forward)\n\
+                     error: failed to push some refs to 'ssh://git.example.com/shop.git'\n";
+        assert_eq!(rejected_branch(error).as_deref(), Some("dev"));
+        let behind = " ! [rejected]        fix/login -> fix/login (fetch first)\n";
+        assert_eq!(rejected_branch(behind).as_deref(), Some("fix/login"));
+        assert_eq!(
+            rejected_branch(" ! [remote rejected] dev -> dev (pre-receive hook declined)\n"),
+            None
         );
     }
 

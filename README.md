@@ -69,7 +69,8 @@ every month. GitMe is a single native binary written in Rust:
 - Switching branches takes your uncommitted changes along: GitMe stashes them, switches and brings
   them back, leaving a copy in the stash only if they conflict with the new branch
 - Force push after amending or rebasing pushed commits: right-click a branch or the **Push** button. It
-  uses `--force-with-lease --force-if-includes`, so git refuses if the remote has commits you haven't pulled
+  uses `--force-with-lease --recurse-submodules=on-demand`, so git refuses if the remote changed since your
+  last fetch
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
 - Push one tag or all of them, and delete tags locally or from the remote
 - Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph

@@ -499,9 +499,9 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Force delete…", "Tving sletning…", "Tvinga borttagning…"),
     (
-        "Force push {branch}? The remote branch is replaced with yours. Git refuses if it has commits you haven't pulled.",
-        "Force push {branch}? Grenen på remote erstattes med din. Git nægter, hvis den har commits, du ikke har pullet.",
-        "Force-pusha {branch}? Grenen på remote ersätts med din. Git vägrar om den har commits du inte har pullat.",
+        "Force push {branch}? The remote branch is replaced with yours, dropping commits on it you haven't pulled. Git refuses if it changed since your last fetch.",
+        "Force push {branch}? Grenen på remote erstattes med din, og commits på den, du ikke har pullet, forsvinder. Git nægter, hvis den er ændret siden din seneste fetch.",
+        "Force-pusha {branch}? Grenen på remote ersätts med din, och commits på den som du inte har pullat försvinner. Git vägrar om den har ändrats sedan din senaste fetch.",
     ),
     ("Force push…", "Force push…", "Force-pusha…"),
     (
@@ -825,6 +825,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Ändra ordning, squasha, redigera eller släpp commits efter denna",
     ),
     ("Repository URL", "Repository-URL", "Repo-URL"),
+    (
+        "Replace the remote branch with yours",
+        "Erstat grenen på remote med din",
+        "Ersätt grenen på remote med din",
+    ),
     ("Reset {head} to here", "Nulstil {head} hertil", "Återställ {head} hit"),
     (
         "Reset {head} to {branch}",
@@ -1046,6 +1051,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "The model returned an empty message.",
         "Modellen returnerede en tom besked.",
         "Modellen returnerade ett tomt meddelande.",
+    ),
+    (
+        "The push of {branch} was rejected: the remote has commits you don't have.",
+        "Push af {branch} blev afvist: remote har commits, du ikke har.",
+        "Pushen av {branch} avvisades: remote har commits som du inte har.",
     ),
     ("Theme", "Tema", "Tema"),
     (

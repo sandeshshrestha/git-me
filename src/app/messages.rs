@@ -85,6 +85,7 @@ impl GitMe {
                 Msg::Done(path, result) => {
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
                         repo.busy = None;
+                        repo.rejected = None;
                         let committed = std::mem::take(&mut repo.committing);
                         if committed && result.is_ok() {
                             repo.message.clear();
@@ -100,7 +101,11 @@ impl GitMe {
                     }
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
                         let paused = git::repo_state(&repo.git_dir) != RepoState::Clean;
-                        if let Err(e) = result
+                        if let Err(e) = &result
+                            && let Some(branch) = git::rejected_branch(e)
+                        {
+                            repo.rejected = Some(branch);
+                        } else if let Err(e) = result
                             && !paused
                         {
                             let cancelled = e.contains("unable to read askpass response");

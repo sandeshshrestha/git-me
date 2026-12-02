@@ -460,11 +460,14 @@ impl GitMe {
                 let Some(repo) = &self.repo else { return };
                 match push_args(&repo.snap, &branch) {
                     Ok(mut args) => {
-                        args.splice(1..1, ["--force-with-lease".into(), "--force-if-includes".into()]);
+                        args.splice(
+                            1..1,
+                            ["--force-with-lease".into(), "--recurse-submodules=on-demand".into()],
+                        );
                         self.dialog = Some(Dialog::Confirm {
                             text: trf(
-                                "Force push {branch}? The remote branch is replaced with yours. Git refuses if it \
-                                 has commits you haven't pulled.",
+                                "Force push {branch}? The remote branch is replaced with yours, dropping commits on \
+                                 it you haven't pulled. Git refuses if it changed since your last fetch.",
                                 &[("branch", &branch)],
                             ),
                             args,

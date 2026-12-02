@@ -354,6 +354,39 @@ impl GitMe {
         }
     }
 
+    pub(super) fn rejected_banner(ui: &mut egui::Ui, repo: &mut Repo, acts: &mut Vec<Action>) {
+        let Some(branch) = &repo.rejected else { return };
+        let mut close = false;
+        egui::Panel::top("rejected")
+            .frame(egui::Frame::side_top_panel(ui.style()).inner_margin(8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(trf(
+                        "The push of {branch} was rejected: the remote has commits you don't have.",
+                        &[("branch", branch)],
+                    ));
+                    if repo.snap.branch.as_ref() == Some(branch) && ui.button(tr("Pull")).clicked() {
+                        acts.push(git_action(&["pull"]));
+                        close = true;
+                    }
+                    if ui
+                        .button(tr("Force push…"))
+                        .on_hover_text(tr("Replace the remote branch with yours"))
+                        .clicked()
+                    {
+                        acts.push(Action::ForcePush(branch.clone()));
+                        close = true;
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        close |= ui.button(tr("Dismiss")).clicked();
+                    });
+                });
+            });
+        if close {
+            repo.rejected = None;
+        }
+    }
+
     pub(super) fn state_banner(ui: &mut egui::Ui, snap: &Snapshot, acts: &mut Vec<Action>) {
         let (what, cont, skip, abort): (&str, &[&str], &[&str], &[&str]) = match snap.state {
             RepoState::Clean => return,
