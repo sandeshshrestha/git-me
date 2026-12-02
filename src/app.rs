@@ -677,13 +677,15 @@ impl eframe::App for GitMe {
                     .default_size(220.0)
                     .show(ui, |ui| sidebar::show(ui, repo, &mut acts));
             }
-            egui::Panel::right("details")
-                .resizable(true)
-                .default_size(340.0)
-                .min_size(260.0)
-                .show(ui, |ui| {
-                    details::show(ui, repo, busy, ai_ready, &self.avatars, &mut acts)
-                });
+            if repo.selection != Selection::Wip || repo.wip_rows() == 1 {
+                egui::Panel::right("details")
+                    .resizable(true)
+                    .default_size(340.0)
+                    .min_size(260.0)
+                    .show(ui, |ui| {
+                        details::show(ui, repo, busy, ai_ready, &self.avatars, &mut acts)
+                    });
+            }
             egui::CentralPanel::default()
                 .frame(
                     egui::Frame::central_panel(ui.style())

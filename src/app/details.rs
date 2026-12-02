@@ -455,11 +455,6 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
                 }
             });
         }
-
-        if status.is_empty() {
-            ui.add_space(20.0);
-            ui.vertical_centered(|ui| ui.weak(tr("No changes in the working tree")));
-        }
     });
 }
 

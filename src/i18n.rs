@@ -696,11 +696,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Next / previous tab", "Næste / forrige fane", "Nästa / föregående flik"),
     (
-        "No changes in the working tree",
-        "Ingen ændringer i arbejdskopien",
-        "Inga ändringar i arbetskopian",
-    ),
-    (
         "No commits touch this file",
         "Ingen commits rører denne fil",
         "Inga commits rör denna fil",
