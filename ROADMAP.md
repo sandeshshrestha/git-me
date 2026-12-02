@@ -11,9 +11,20 @@ Ideas and pull requests are welcome; please open an issue before starting on a l
    example SignPath) so Windows SmartScreen stops warning. This needs the maintainer to register the
    project with the service; the release workflow already publishes build attestations.
 
+## Fixes
+
+- The uncommitted-changes (WIP) row is drawn above the newest commit, so it looks like it belongs to
+  that commit's branch. Connect it to the checked-out commit instead, with a dashed line in the
+  checked-out branch's lane.
+- Selecting the WIP row leaves the right panel empty even when files have changed. It should list
+  the changed files so they can be staged and committed from there.
+
 ## Features and polish
 
-- Drag a branch onto another branch to merge or rebase.
+- When one commit has several branches or tags, show the first label with a "+N" chip for the rest,
+  and list them all when the row is hovered.
+- Right-clicking a branch, tag or stash label in the graph opens the same menu as that item in the
+  sidebar, instead of the commit menu.
 - Git worktrees.
 
 ## Distribution
