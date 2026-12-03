@@ -94,10 +94,13 @@ every month. GitMe is a single native binary written in Rust:
   after it, oldest first, with a warning when any of them are already pushed
 - Fetch, pull, push and clone show live transfer progress, and long rebases and cherry-picks show
   which commit they are on (for example "Rebasing commit 972 of 1500")
-- When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped. Your
-  side and the incoming side are highlighted in different colors; use ours, use theirs or mark a file
-  resolved, then continue, skip that commit, or abort and go back to where you started. Conflicted files
-  get their own list above the unstaged ones, with **Mark all resolved**
+- When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped.
+  Conflicted files get their own list above the unstaged ones, with **Mark all resolved**. Opening one
+  shows each conflict on its own, numbered, with both sides labelled and real line numbers. Settle each
+  conflict separately with **Use ours**, **Use theirs** or **Use both**, or click (Shift-click for a range)
+  the exact lines to keep from either side and press **Use selected lines**. When the last conflict in a
+  file is settled, the file is marked resolved. Then continue, skip that commit, or abort and go back to
+  where you started
 - Clicks made while git is busy are queued and run in order instead of being dropped
 - Quick switcher (`Ctrl+P`) for the open repository's branches and the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or your editor (`Ctrl+O`; VS Code by default). Both

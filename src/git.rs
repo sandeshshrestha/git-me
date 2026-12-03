@@ -1098,8 +1098,88 @@ impl DiffLine {
     }
 }
 
+pub struct Conflict {
+    pub start: usize,
+    pub base: Option<usize>,
+    pub mid: usize,
+    pub end: usize,
+}
+
+impl Conflict {
+    pub fn ours(&self) -> std::ops::Range<usize> {
+        self.start + 1..self.base.unwrap_or(self.mid)
+    }
+
+    pub fn theirs(&self) -> std::ops::Range<usize> {
+        self.mid + 1..self.end
+    }
+}
+
+pub struct Conflicts {
+    pub lines: Vec<String>,
+    pub blocks: Vec<Conflict>,
+}
+
+impl Conflicts {
+    pub fn parse(text: &str) -> Option<Self> {
+        let lines: Vec<String> = text.split_inclusive('\n').map(String::from).collect();
+        let marker = |line: &str, sign: &str| {
+            let line = line.trim_end_matches(['\r', '\n']);
+            line.strip_prefix(sign)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        };
+        let mut blocks = Vec::new();
+        let mut open: Option<(usize, Option<usize>, Option<usize>)> = None;
+        for (i, line) in lines.iter().enumerate() {
+            open = match open {
+                None if marker(line, "<<<<<<<") => Some((i, None, None)),
+                Some((start, None, None)) if marker(line, "|||||||") => Some((start, Some(i), None)),
+                Some((start, base, None)) if line.trim_end_matches(['\r', '\n']) == "=======" => {
+                    Some((start, base, Some(i)))
+                }
+                Some((start, base, Some(mid))) if marker(line, ">>>>>>>") => {
+                    blocks.push(Conflict {
+                        start,
+                        base,
+                        mid,
+                        end: i,
+                    });
+                    None
+                }
+                other => other,
+            };
+        }
+        (!blocks.is_empty()).then_some(Self { lines, blocks })
+    }
+
+    pub fn label(&self, line: usize) -> &str {
+        self.lines[line].get(7..).unwrap_or_default().trim()
+    }
+
+    pub fn resolve(&self, block: usize, keep: impl Fn(usize) -> bool) -> String {
+        let b = &self.blocks[block];
+        self.lines
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| {
+                !(b.start..=b.end).contains(&i) || (b.ours().contains(&i) || b.theirs().contains(&i)) && keep(i)
+            })
+            .map(|(_, line)| line.as_str())
+            .collect()
+    }
+}
+
+pub fn write_resolution(repo: &Path, path: &str, content: &str) -> Result<String, String> {
+    std::fs::write(repo.join(path), content).map_err(|e| e.to_string())?;
+    if Conflicts::parse(content).is_some() {
+        return Ok(String::new());
+    }
+    run(repo, &["add", "--", path])
+}
+
 #[derive(Default)]
 pub struct Diff {
+    pub conflicts: Option<Conflicts>,
     pub image_bytes: Option<[Option<Vec<u8>>; 2]>,
     pub images: Option<[Option<eframe::egui::TextureHandle>; 2]>,
     pub lines: Vec<DiffLine>,
@@ -1181,6 +1261,19 @@ impl Diff {
 
 pub fn diff(repo: &Path, target: &DiffTarget) -> Result<Diff, String> {
     let file = target.file();
+    if let DiffTarget::Unstaged(f) = target
+        && f.code == 'U'
+        && !repo.join(&f.path).is_symlink()
+        && let Some(conflicts) = std::fs::read_to_string(repo.join(&f.path))
+            .ok()
+            .and_then(|text| Conflicts::parse(&text))
+    {
+        return Ok(Diff {
+            conflicts: Some(conflicts),
+            combined: true,
+            ..Diff::default()
+        });
+    }
     let mut args: Vec<&str> = match target {
         DiffTarget::Commit { hash, .. } => vec![
             "show",
@@ -1780,6 +1873,45 @@ mod tests {
         assert_eq!(run(&dir, &["branch", "--show-current"]).unwrap().trim(), "other");
         assert_eq!(run(&dir, &["stash", "list"]).unwrap().lines().count(), 1);
         assert!(std::fs::read_to_string(dir.join("f.txt")).unwrap().contains("<<<<<<<"));
+    }
+
+    #[test]
+    fn resolves_one_conflict_at_a_time_and_line_by_line() {
+        let text = "a\n<<<<<<< HEAD\nours1\nours2\n=======\ntheirs1\n>>>>>>> topic\nb\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> topic\n";
+        let conflicts = Conflicts::parse(text).unwrap();
+        assert_eq!(conflicts.blocks.len(), 2);
+        assert_eq!(conflicts.label(conflicts.blocks[0].end), "topic");
+        let kept = conflicts.resolve(0, |i| conflicts.lines[i] != "ours1\n");
+        assert_eq!(
+            kept,
+            "a\nours2\ntheirs1\nb\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> topic\n"
+        );
+        let rest = Conflicts::parse(&kept).unwrap();
+        assert_eq!(
+            rest.resolve(0, |i| rest.blocks[0].theirs().contains(&i)),
+            "a\nours2\ntheirs1\nb\ny\n"
+        );
+
+        let diff3 = "<<<<<<< HEAD\no\n||||||| base\nb\n=======\nt\n>>>>>>> x\n";
+        let conflicts = Conflicts::parse(diff3).unwrap();
+        assert_eq!(conflicts.resolve(0, |_| true), "o\nt\n");
+        assert!(Conflicts::parse("a\n=======\nb\n").is_none());
+    }
+
+    #[test]
+    fn resolving_the_last_conflict_marks_the_file_resolved() {
+        let (dir, result) = switch_with_changes("resolve-last", "uno");
+        result.unwrap();
+        let conflicts = Conflicts::parse(&std::fs::read_to_string(dir.join("f.txt")).unwrap()).unwrap();
+        let content = conflicts.resolve(0, |i| conflicts.blocks[0].ours().contains(&i));
+        write_resolution(&dir, "f.txt", &content).unwrap();
+        assert!(
+            run(&dir, &["diff", "--name-only", "--diff-filter=U"])
+                .unwrap()
+                .trim()
+                .is_empty()
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), content);
     }
 
     #[test]

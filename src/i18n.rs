@@ -1234,6 +1234,22 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("not initialized", "ikke initialiseret", "inte initierad"),
     ("recent", "seneste", "senaste"),
     ("Conflicted", "Konflikter", "Konflikter"),
+    (
+        "Conflict {n} of {total}",
+        "Konflikt {n} af {total}",
+        "Konflikt {n} av {total}",
+    ),
+    ("Use selected lines", "Brug valgte linjer", "Använd valda rader"),
+    ("Use both", "Brug begge", "Använd båda"),
+    ("Ours", "Vores", "Vår"),
+    ("Theirs", "Deres", "Deras"),
+    ("Common ancestor", "Fælles forfader", "Gemensam förfader"),
+    ("Resolving {file}", "Løser {file}", "Löser {file}"),
+    (
+        "Click to keep this line, Shift-click to keep a range",
+        "Klik for at beholde linjen, Shift-klik for at beholde et område",
+        "Klicka för att behålla raden, Skift-klicka för att behålla ett intervall",
+    ),
     ("Mark all resolved", "Markér alle som løst", "Markera alla som lösta"),
     (
         "Your stashed changes conflict with this branch.",

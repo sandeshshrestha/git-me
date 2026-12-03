@@ -14,6 +14,7 @@ use crate::{ai, launch, scan, update};
 pub(super) enum Action {
     Git(Vec<String>),
     Patch(Vec<String>, String),
+    Resolve(String, String),
     Confirm(String, Vec<String>),
     Dialog(Dialog),
     Select(Selection),
@@ -178,6 +179,16 @@ impl GitMe {
         match action {
             Action::Git(args) => self.git(args, None),
             Action::Patch(args, patch) => self.git(args, Some(patch)),
+            Action::Resolve(file, content) => {
+                let Some(repo) = &mut self.repo else { return };
+                if repo.busy.is_some() {
+                    return;
+                }
+                repo.busy = Some(Busy::new(trf("Resolving {file}", &[("file", &file)])));
+                let path = repo.path.clone();
+                self.worker
+                    .spawn(move || Msg::Done(path.clone(), git::write_resolution(&path, &file, &content)));
+            }
             Action::Confirm(text, args) => {
                 self.dialog = Some(Dialog::Confirm {
                     text,

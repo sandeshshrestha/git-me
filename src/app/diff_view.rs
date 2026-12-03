@@ -5,7 +5,7 @@ use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, v
 
 use super::details::status_color;
 use super::{Action, Dialog, Repo, git_action};
-use crate::git::{Diff, DiffLine, DiffTarget, LineKind, RepoState};
+use crate::git::{Conflicts, Diff, DiffLine, DiffTarget, LineKind, RepoState};
 use crate::i18n::{tr, trf};
 
 const LINE: f32 = 18.0;
@@ -48,8 +48,10 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
         picked,
         anchor,
         snap,
+        busy,
         ..
     } = repo;
+    let busy = busy.is_some();
     let rebasing = snap.state == RepoState::Rebasing;
     let Some((target, diff)) = open.as_ref() else { return };
     let file = target.file();
@@ -82,7 +84,9 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                                 acts.push(Action::SetSplit(!split));
                             }
                         }
-                        if let (Some(Ok(diff)), false) = (diff, picked.is_empty()) {
+                        if let (Some(Ok(diff)), false) = (diff, picked.is_empty())
+                            && diff.conflicts.is_none()
+                        {
                             let n = picked.len();
                             let count = n.to_string();
                             let count = [("count", count.as_str())];
@@ -227,7 +231,10 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
         Some(Err(e)) => {
             ui.colored_label(ui.visuals().error_fg_color, e);
         }
-        Some(Ok(diff)) => body(ui, diff, mode, split, picked, anchor, acts),
+        Some(Ok(diff)) => match &diff.conflicts {
+            Some(conflicts) => conflict_body(ui, conflicts, &file.path, busy, picked, anchor, acts),
+            None => body(ui, diff, mode, split, picked, anchor, acts),
+        },
     }
 }
 
@@ -406,6 +413,193 @@ fn image_pair(ui: &mut egui::Ui, images: &[Option<egui::TextureHandle>; 2]) {
             }
         });
     });
+}
+
+enum ConflictRow {
+    Gap,
+    Head(usize),
+    Side(usize, LineKind),
+    Line(usize, LineKind),
+}
+
+fn conflict_rows(conflicts: &Conflicts) -> Vec<ConflictRow> {
+    let blocks = &conflicts.blocks;
+    let mut rows = Vec::new();
+    let mut shown = 0;
+    for (k, b) in blocks.iter().enumerate() {
+        let from = b.start.saturating_sub(3).max(shown);
+        if from > shown {
+            rows.push(ConflictRow::Gap);
+        }
+        rows.extend((from..b.start).map(|i| ConflictRow::Line(i, LineKind::Context)));
+        rows.push(ConflictRow::Head(k));
+        rows.push(ConflictRow::Side(b.start, LineKind::Ours));
+        rows.extend(b.ours().map(|i| ConflictRow::Line(i, LineKind::Ours)));
+        if let Some(base) = b.base {
+            rows.push(ConflictRow::Side(base, LineKind::Context));
+            rows.extend((base + 1..b.mid).map(|i| ConflictRow::Line(i, LineKind::Note)));
+        }
+        rows.push(ConflictRow::Side(b.end, LineKind::Theirs));
+        rows.extend(b.theirs().map(|i| ConflictRow::Line(i, LineKind::Theirs)));
+        let next = blocks.get(k + 1).map_or(conflicts.lines.len(), |n| n.start);
+        shown = (b.end + 4).min(next);
+        rows.extend((b.end + 1..shown).map(|i| ConflictRow::Line(i, LineKind::Context)));
+    }
+    if shown < conflicts.lines.len() {
+        rows.push(ConflictRow::Gap);
+    }
+    rows
+}
+
+fn conflict_body(
+    ui: &mut egui::Ui,
+    conflicts: &Conflicts,
+    file: &str,
+    busy: bool,
+    picked: &mut BTreeSet<usize>,
+    anchor: &mut Option<usize>,
+    acts: &mut Vec<Action>,
+) {
+    let rows = conflict_rows(conflicts);
+    let font = FontId::monospace(12.5);
+    let char_w = char_width(ui, &font);
+    let gutter = char_w * 6.0 + 16.0;
+    let longest = conflicts.lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+    let width = (gutter + (longest as f32 + 2.0) * char_w).max(ui.available_width());
+    let colors = Colors::new(ui);
+    let total = conflicts.blocks.len().to_string();
+    let block_of = |i: usize| conflicts.blocks.iter().position(|b| (b.start..=b.end).contains(&i));
+
+    ui.spacing_mut().item_spacing.y = 0.0;
+    egui::ScrollArea::both()
+        .auto_shrink(false)
+        .id_salt("conflicts")
+        .show_rows(ui, LINE, rows.len(), |ui, range| {
+            for row in &rows[range] {
+                let selectable = matches!(row, ConflictRow::Line(_, LineKind::Ours | LineKind::Theirs));
+                let sense = if selectable { Sense::click() } else { Sense::hover() };
+                let (rect, resp) = ui.allocate_exact_size(vec2(width, LINE), sense);
+                let painter = ui.painter_at(rect);
+                let cy = rect.center().y;
+                let text_x = rect.left() + gutter;
+                match *row {
+                    ConflictRow::Gap => {
+                        painter.text(pos2(text_x, cy), Align2::LEFT_CENTER, "⋯", font.clone(), colors.weak);
+                    }
+                    ConflictRow::Head(k) => {
+                        let b = &conflicts.blocks[k];
+                        painter.rect_filled(rect, 0.0, colors.hunk);
+                        let mut right = ui.clip_rect().right() - 6.0;
+                        let any_picked = picked.iter().any(|&i| b.ours().contains(&i) || b.theirs().contains(&i));
+                        let choices: [(&str, bool); 4] = [
+                            (tr("Use selected lines"), any_picked),
+                            (tr("Use both"), true),
+                            (tr("Use theirs"), true),
+                            (tr("Use ours"), true),
+                        ];
+                        for (n, (label, enabled)) in choices.into_iter().enumerate() {
+                            let text = RichText::new(label).size(11.5);
+                            let w = ui
+                                .painter()
+                                .layout_no_wrap(label.to_string(), FontId::proportional(11.5), Color32::PLACEHOLDER)
+                                .size()
+                                .x
+                                + 16.0;
+                            let area =
+                                Rect::from_min_max(pos2(right - w, rect.top() + 1.0), pos2(right, rect.bottom() - 1.0));
+                            right -= w + 6.0;
+                            let button =
+                                ui.add_enabled_ui(enabled && !busy, |ui| ui.put(area, egui::Button::new(text)));
+                            if button.inner.clicked() {
+                                let content = match n {
+                                    0 => conflicts.resolve(k, |i| picked.contains(&i)),
+                                    1 => conflicts.resolve(k, |_| true),
+                                    2 => conflicts.resolve(k, |i| b.theirs().contains(&i)),
+                                    _ => conflicts.resolve(k, |i| b.ours().contains(&i)),
+                                };
+                                acts.push(Action::Resolve(file.to_string(), content));
+                            }
+                        }
+                        let title = trf(
+                            "Conflict {n} of {total}",
+                            &[("n", &(k + 1).to_string()), ("total", &total)],
+                        );
+                        painter.with_clip_rect(rect.with_max_x(right)).text(
+                            pos2(text_x, cy),
+                            Align2::LEFT_CENTER,
+                            title,
+                            font.clone(),
+                            colors.hunk_fg,
+                        );
+                    }
+                    ConflictRow::Side(marker, kind) => {
+                        let (side, line) = match kind {
+                            LineKind::Ours => (tr("Ours"), marker),
+                            LineKind::Theirs => (tr("Theirs"), marker),
+                            _ => (tr("Common ancestor"), marker),
+                        };
+                        let label = conflicts.label(line);
+                        let text = if label.is_empty() {
+                            side.to_string()
+                        } else {
+                            format!("{side} · {label}")
+                        };
+                        painter.rect_filled(rect, 0.0, colors.marker);
+                        painter.text(
+                            pos2(text_x, cy),
+                            Align2::LEFT_CENTER,
+                            text,
+                            font.clone(),
+                            colors.marker_fg,
+                        );
+                    }
+                    ConflictRow::Line(i, kind) => {
+                        let (bg, _, color) = colors.style(kind);
+                        if let Some(bg) = bg {
+                            painter.rect_filled(rect, 0.0, bg);
+                        }
+                        let is_picked = picked.contains(&i);
+                        if is_picked || (selectable && resp.hovered()) {
+                            let accent = colors.strong_add;
+                            painter.rect_filled(rect, 0.0, accent.gamma_multiply(if is_picked { 0.35 } else { 0.12 }));
+                            if is_picked {
+                                painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, LINE)), 0.0, accent);
+                            }
+                        }
+                        painter.text(
+                            pos2(rect.left() + char_w * 6.0, cy),
+                            Align2::RIGHT_CENTER,
+                            (i + 1).to_string(),
+                            font.clone(),
+                            colors.weak,
+                        );
+                        let text = conflicts.lines[i].trim_end_matches(['\r', '\n']);
+                        painter.text(pos2(text_x, cy), Align2::LEFT_CENTER, expand(text), font.clone(), color);
+                        let resp = if selectable {
+                            resp.on_hover_text(tr("Click to keep this line, Shift-click to keep a range"))
+                        } else {
+                            resp
+                        };
+                        if resp.clicked() {
+                            let shift = ui.input(|input| input.modifiers.shift);
+                            match *anchor {
+                                Some(start) if shift && block_of(start) == block_of(i) => {
+                                    let b = &conflicts.blocks[block_of(i).unwrap_or_default()];
+                                    let (a, z) = (start.min(i), start.max(i));
+                                    picked.extend((a..=z).filter(|j| b.ours().contains(j) || b.theirs().contains(j)));
+                                }
+                                _ => {
+                                    if !picked.remove(&i) {
+                                        picked.insert(i);
+                                    }
+                                }
+                            }
+                            *anchor = Some(i);
+                        }
+                    }
+                }
+            }
+        });
 }
 
 fn body(

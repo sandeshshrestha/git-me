@@ -81,7 +81,7 @@ Use a patch version for fixes only.
 | `src/graph.rs` | Commit graph lane layout (`Layout`, `Row`, `Seg`) |
 | `src/app/history.rs` | Graph and commit list drawing, WIP row, keyboard navigation |
 | `src/app/details.rs` | Right panel: commit details or the working tree (unstaged, staged, commit box) |
-| `src/app/diff_view.rs` | Unified and split diffs, line and hunk staging |
+| `src/app/diff_view.rs` | Unified and split diffs, line and hunk staging, and the per-conflict view for conflicted files |
 | `src/app/file_view.rs` | File history, blame and revision compare |
 | `src/app/sidebar.rs` | Left sidebar (local, remote, tags, submodules, stashes) and the collapsed icon rail |
 | `src/app/toolbar.rs` | Branch chip, toolbar icon groups, status bar |
