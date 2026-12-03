@@ -223,7 +223,7 @@ tray) or new (plus) icons at the right end of the tab strip. The gear next to th
 General, Appearance, Editor and terminal, Fetching, AI commit messages and Keyboard shortcuts. Then:
 
 - **Click** a commit to see its message and changed files; click a file to see its diff.
-- **Click a commit hash** anywhere (details, diff, file history, blame) to jump to that commit in the graph.
+- **Click a commit hash** anywhere (details, file history, blame) to jump to that commit in the graph.
 - **Click the WIP row** at the top of the graph to stage changes and commit.
 - **In a diff**, use **Stage hunk** on any hunk, or click lines (Shift-click for a range) and stage,
   unstage or discard just those lines.

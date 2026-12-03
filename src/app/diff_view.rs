@@ -190,22 +190,18 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                         }
                     });
                     match target {
-                        DiffTarget::Commit { hash, .. } => {
-                            let link = RichText::new(super::short(hash)).monospace();
-                            if ui.link(link).on_hover_text(tr("Show in the graph")).clicked() {
-                                acts.push(Action::Jump(hash.clone()));
-                            }
+                        DiffTarget::Commit { .. } => {}
+                        DiffTarget::Range { from, to, .. } => {
+                            ui.weak(trf(
+                                "{from} to {to}",
+                                &[("from", super::short(from)), ("to", super::short(to))],
+                            ));
                         }
-                        _ => {
-                            ui.weak(match target {
-                                DiffTarget::Range { from, to, .. } => trf(
-                                    "{from} to {to}",
-                                    &[("from", super::short(from)), ("to", super::short(to))],
-                                ),
-                                DiffTarget::Staged(_) => tr("staged").into(),
-                                DiffTarget::Unstaged(_) => tr("unstaged").into(),
-                                DiffTarget::Commit { .. } => unreachable!(),
-                            });
+                        DiffTarget::Staged(_) => {
+                            ui.weak(tr("staged"));
+                        }
+                        DiffTarget::Unstaged(_) => {
+                            ui.weak(tr("unstaged"));
                         }
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
