@@ -418,17 +418,7 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
                 }
             });
         });
-        if section_header(
-            ui,
-            tr("Unstaged"),
-            status.unstaged.len(),
-            tr("Stage all"),
-            false,
-            !busy && !status.unstaged.is_empty(),
-        ) {
-            acts.push(git_action(&["add", "-A"]));
-        }
-        for file in &status.unstaged {
+        let row = |ui: &mut egui::Ui, file: &FileChange, acts: &mut Vec<Action>| {
             let target = DiffTarget::Unstaged(file.clone());
             let button = if file.code == 'U' { tr("Resolved") } else { tr("Stage") };
             let (resp, stage) = file_row(ui, file, open == Some(&target), Some(button));
@@ -438,6 +428,38 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
                 acts.push(Action::Diff(target));
             }
             resp.context_menu(|ui| unstaged_menu(ui, file, acts));
+        };
+        let (conflicted, unstaged): (Vec<_>, Vec<_>) = status.unstaged.iter().partition(|f| f.code == 'U');
+        if !conflicted.is_empty() {
+            if section_header(
+                ui,
+                tr("Conflicted"),
+                conflicted.len(),
+                tr("Mark all resolved"),
+                false,
+                !busy,
+            ) {
+                let mut args = vec!["add", "--"];
+                args.extend(conflicted.iter().map(|f| f.path.as_str()));
+                acts.push(git_action(&args));
+            }
+            for file in &conflicted {
+                row(ui, file, acts);
+            }
+            ui.add_space(12.0);
+        }
+        if section_header(
+            ui,
+            tr("Unstaged"),
+            unstaged.len(),
+            tr("Stage all"),
+            false,
+            !busy && !unstaged.is_empty(),
+        ) {
+            acts.push(git_action(&["add", "-A"]));
+        }
+        for file in &unstaged {
+            row(ui, file, acts);
         }
 
         ui.add_space(12.0);

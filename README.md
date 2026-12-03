@@ -71,7 +71,8 @@ every month. GitMe is a single native binary written in Rust:
   appears in a banner; click it to open the page in your browser
 - Checkout, create, rename, delete, merge, rebase and reset to branches from a right-click menu
 - Switching branches takes your uncommitted changes along: GitMe stashes them, switches and brings
-  them back, leaving a copy in the stash only if they conflict with the new branch
+  them back, leaving a copy in the stash only if they conflict with the new branch. When they do, a
+  banner says so and the conflicted files are listed on their own
 - Force push after amending or rebasing pushed commits: right-click a branch or the push icon. It
   uses `--force-with-lease --recurse-submodules=on-demand`, so git refuses if the remote changed since your
   last fetch
@@ -95,7 +96,8 @@ every month. GitMe is a single native binary written in Rust:
   which commit they are on (for example "Rebasing commit 972 of 1500")
 - When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped. Your
   side and the incoming side are highlighted in different colors; use ours, use theirs or mark a file
-  resolved, then continue, skip that commit, or abort and go back to where you started
+  resolved, then continue, skip that commit, or abort and go back to where you started. Conflicted files
+  get their own list above the unstaged ones, with **Mark all resolved**
 - Clicks made while git is busy are queued and run in order instead of being dropped
 - Quick switcher (`Ctrl+P`) for the open repository's branches and the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or your editor (`Ctrl+O`; VS Code by default). Both

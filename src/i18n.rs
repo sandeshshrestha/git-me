@@ -1233,6 +1233,18 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("in the working copy", "i arbejdskopien", "i arbetskopian"),
     ("not initialized", "ikke initialiseret", "inte initierad"),
     ("recent", "seneste", "senaste"),
+    ("Conflicted", "Konflikter", "Konflikter"),
+    ("Mark all resolved", "Markér alle som løst", "Markera alla som lösta"),
+    (
+        "Your stashed changes conflict with this branch.",
+        "Dine stashede ændringer er i konflikt med denne gren.",
+        "Dina stashade ändringar krockar med den här grenen.",
+    ),
+    (
+        "A copy of your changes stays in the stash until you drop it.",
+        "En kopi af dine ændringer bliver i stashen, indtil du sletter den.",
+        "En kopia av dina ändringar ligger kvar i stashen tills du tar bort den.",
+    ),
     ("branch", "gren", "gren"),
     ("remote branch", "remote-gren", "fjärrgren"),
     ("staged", "tilføjet", "tillagd"),

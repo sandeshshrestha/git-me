@@ -665,6 +665,7 @@ impl eframe::App for GitMe {
         if let Some(repo) = &mut self.repo {
             let busy = repo.busy.is_some();
             Self::state_banner(ui, &repo.snap, &mut acts);
+            Self::stash_conflict_banner(ui, &repo.snap);
             Self::review_banner(ui, repo, &mut acts);
             Self::rejected_banner(ui, repo, &mut acts);
             if sidebar_hidden {

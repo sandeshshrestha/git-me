@@ -431,6 +431,22 @@ impl GitMe {
         }
     }
 
+    pub(super) fn stash_conflict_banner(ui: &mut egui::Ui, snap: &Snapshot) {
+        let conflicts = snap.status.unstaged.iter().filter(|f| f.code == 'U').count();
+        if snap.state != RepoState::Clean || conflicts == 0 {
+            return;
+        }
+        egui::Panel::top("stash_conflict")
+            .frame(egui::Frame::new().fill(paused_fill(ui)).inner_margin(8))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(tr("Your stashed changes conflict with this branch.")).strong());
+                    ui.label(conflict_steps(conflicts));
+                    ui.weak(tr("A copy of your changes stays in the stash until you drop it."));
+                });
+            });
+    }
+
     pub(super) fn state_banner(ui: &mut egui::Ui, snap: &Snapshot, acts: &mut Vec<Action>) {
         let (what, cont, skip, abort): (&str, &[&str], &[&str], &[&str]) = match snap.state {
             RepoState::Clean => return,
@@ -471,19 +487,10 @@ impl GitMe {
         let conflicts = snap.status.unstaged.iter().filter(|f| f.code == 'U').count();
         let next = match conflicts {
             0 => tr("No conflicts left. Stage your changes and continue.").to_string(),
-            1 => tr("1 conflicted file: open it, pick ours or theirs or edit it, then mark it resolved.").to_string(),
-            n => trf(
-                "{count} conflicted files: open each one, pick ours or theirs or edit it, then mark it resolved.",
-                &[("count", &n.to_string())],
-            ),
-        };
-        let fill = if ui.visuals().dark_mode {
-            egui::Color32::from_rgb(80, 62, 20)
-        } else {
-            egui::Color32::from_rgb(255, 240, 200)
+            n => conflict_steps(n),
         };
         egui::Panel::top("state")
-            .frame(egui::Frame::new().fill(fill).inner_margin(8))
+            .frame(egui::Frame::new().fill(paused_fill(ui)).inner_margin(8))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(title).strong());
@@ -604,5 +611,23 @@ impl GitMe {
                 }
             });
         });
+    }
+}
+
+fn conflict_steps(count: usize) -> String {
+    match count {
+        1 => tr("1 conflicted file: open it, pick ours or theirs or edit it, then mark it resolved.").to_string(),
+        n => trf(
+            "{count} conflicted files: open each one, pick ours or theirs or edit it, then mark it resolved.",
+            &[("count", &n.to_string())],
+        ),
+    }
+}
+
+fn paused_fill(ui: &egui::Ui) -> egui::Color32 {
+    if ui.visuals().dark_mode {
+        egui::Color32::from_rgb(80, 62, 20)
+    } else {
+        egui::Color32::from_rgb(255, 240, 200)
     }
 }

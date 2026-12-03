@@ -1474,11 +1474,14 @@ pub fn switch_keeping_changes(repo: &Path, args: &[String]) -> Result<String, St
         run(repo, &["stash", "pop"])?;
         return Err(e);
     }
-    run(repo, &["stash", "pop"]).map_err(|e| {
-        format!(
+    run(repo, &["stash", "pop"]).or_else(|e| {
+        if run(repo, &["diff", "--name-only", "--diff-filter=U"]).is_ok_and(|c| !c.trim().is_empty()) {
+            return Ok(e);
+        }
+        Err(format!(
             "{}\n{e}",
             tr("Switched, but your changes conflict with this branch. Resolve the conflicts; a copy stays in the stash.")
-        )
+        ))
     })
 }
 
@@ -1773,7 +1776,7 @@ mod tests {
     #[test]
     fn switching_keeps_conflicting_changes_in_the_stash() {
         let (dir, result) = switch_with_changes("carry-conflict", "uno");
-        assert!(result.is_err());
+        result.unwrap();
         assert_eq!(run(&dir, &["branch", "--show-current"]).unwrap().trim(), "other");
         assert_eq!(run(&dir, &["stash", "list"]).unwrap().lines().count(), 1);
         assert!(std::fs::read_to_string(dir.join("f.txt")).unwrap().contains("<<<<<<<"));
