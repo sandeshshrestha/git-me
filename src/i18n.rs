@@ -239,6 +239,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Checka ut den registrerade commiten i alla undermoduler",
     ),
     (
+        "Check out the recorded commit in {path}? Uncommitted changes in it will be lost.",
+        "Tjek den registrerede commit ud i {path}? Ændringer der ikke er committet, går tabt.",
+        "Checka ut den registrerade commiten i {path}? Ändringar som inte är committade går förlorade.",
+    ),
+    (
         "Checked out on another commit than the one recorded here",
         "Står på en anden commit end den, der er registreret her",
         "Står på en annan commit än den som är registrerad här",
@@ -282,6 +287,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("Close the tab", "Luk fanen", "Stäng fliken"),
     ("Commit", "Commit", "Commit"),
     ("Commit 1 file", "Commit 1 fil", "Committa 1 fil"),
+    ("Commit changes", "Commit ændringer", "Committa ändringar"),
     ("Commit message", "Commitbesked", "Commitmeddelande"),
     (
         "Commit or stash your changes before rebasing.",
@@ -383,6 +389,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Delete from remote…", "Slet fra remote…", "Ta bort från remote…"),
     ("Delete from {remote}…", "Slet fra {remote}…", "Ta bort från {remote}…"),
+    ("Delete submodule…", "Slet undermodul…", "Ta bort undermodul…"),
     (
         "Delete tag {tag} from {remote}? Your local tag is kept.",
         "Slet tagget {tag} fra {remote}? Dit lokale tag beholdes.",
@@ -409,6 +416,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Discard changes…", "Kassér ændringer…", "Kasta ändringar…"),
     ("Discard hunk", "Kassér blok", "Kasta block"),
+    (
+        "Discard submodule changes…",
+        "Kassér ændringer i undermodul…",
+        "Kasta ändringar i undermodul…",
+    ),
     (
         "Discard the selected changes from your working copy? This can't be undone.",
         "Kassér de valgte ændringer fra din arbejdskopi? Det kan ikke fortrydes.",
@@ -442,6 +454,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Släpp denna commit och fortsätt med nästa.",
     ),
     ("Drop…", "Drop…", "Släpp…"),
+    ("Edit .gitmodules", "Redigér .gitmodules", "Redigera .gitmodules"),
     (
         "Edit remote {remote}",
         "Redigér remote {remote}",
@@ -574,6 +587,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Follows your system unless you pick another.",
         "Følger dit system, medmindre du vælger et andet.",
         "Följer ditt system om du inte väljer ett annat.",
+    ),
+    (
+        "Remove the submodule {path}? The removal is staged for you to commit.",
+        "Fjern undermodulet {path}? Fjernelsen bliver staget, så du kan committe den.",
+        "Ta bort undermodulen {path}? Borttagningen köas så att du kan committa den.",
     ),
     (
         "System follows your desktop's light or dark setting.",
@@ -1182,12 +1200,12 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Op/Ned vælg · Enter åbn · Esc luk",
         "Upp/Ned välj · Enter öppna · Esc stäng",
     ),
-    ("Update", "Opdatér", "Uppdatera"),
     (
         "Update to {version}",
         "Opdatér til {version}",
         "Uppdatera till {version}",
     ),
+    ("Update {path}", "Opdatér {path}", "Uppdatera {path}"),
     (
         "Upload your commits on {branch} to {upstream}.\nRight-click to force push.",
         "Upload dine commits på {branch} til {upstream}.\nHøjreklik for at force pushe.",

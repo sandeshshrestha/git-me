@@ -316,15 +316,47 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                         tr("Double-click to initialize")
                     };
                     resp.on_hover_text(tip).context_menu(|ui| {
-                        if module.ready && ui.button(tr("Open in new tab")).clicked() {
-                            acts.push(Action::OpenRepo(path.clone()));
+                        let name = [("path", module.path.as_str())];
+                        if is_moved {
+                            if ui.button(tr("Discard submodule changes…")).clicked() {
+                                acts.push(confirm(
+                                    trf(
+                                        "Check out the recorded commit in {path}? Uncommitted changes in it will be lost.",
+                                        &name,
+                                    ),
+                                    &["submodule", "update", "--force", "--", &module.path],
+                                ));
+                            }
+                            if ui.button(tr("Commit changes")).clicked() {
+                                acts.push(git_action(&["add", "--", &module.path]));
+                                acts.push(Action::Select(Selection::Wip));
+                            }
+                            ui.separator();
                         }
-                        let label = if module.ready { tr("Update") } else { tr("Initialize") };
+                        let label = if module.ready {
+                            trf("Update {path}", &name)
+                        } else {
+                            tr("Initialize").to_string()
+                        };
                         if ui.button(label).clicked() {
                             acts.push(update());
                         }
+                        ui.separator();
+                        if ui.button(tr("Edit .gitmodules")).clicked() {
+                            acts.push(Action::OpenFile(".gitmodules".into()));
+                        }
+                        if module.ready && ui.button(tr("Open in new tab")).clicked() {
+                            acts.push(Action::OpenRepo(path.clone()));
+                        }
                         if ui.button(tr("Copy path")).clicked() {
                             ui.ctx().copy_text(module.path.clone());
+                        }
+                        ui.separator();
+                        if ui.button(tr("Delete submodule…")).clicked() {
+                            acts.push(confirm(
+                                trf("Remove the submodule {path}? The removal is staged for you to commit.", &name),
+                                &["rm", "-q", "--", &module.path],
+                            ));
                         }
                     });
                 }
