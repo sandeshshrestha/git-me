@@ -233,6 +233,16 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Skift til den nye gren",
         "Byt till den nya grenen",
     ),
+    (
+        "Check out the recorded commit in every submodule",
+        "Tjek den registrerede commit ud i alle undermoduler",
+        "Checka ut den registrerade commiten i alla undermoduler",
+    ),
+    (
+        "Checked out on another commit than the one recorded here",
+        "Står på en anden commit end den, der er registreret her",
+        "Står på en annan commit än den som är registrerad här",
+    ),
     ("Checkout", "Skift til", "Byt till"),
     (
         "Checkout this commit",

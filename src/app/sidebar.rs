@@ -2,6 +2,7 @@ use eframe::egui::{
     self, Align2, Color32, FontId, Painter, Rect, RichText, Sense, collapsing_header::CollapsingState, pos2, vec2,
 };
 
+use super::details::status_color;
 use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, reset_menu, theme};
 use crate::git::{self, Ref, RefKind, Snapshot, Stash};
 use crate::i18n::{tr, trf};
@@ -66,6 +67,7 @@ struct Item<'a> {
     selected: bool,
     eye: Option<bool>,
     track: (usize, usize),
+    mark: Option<(icons::Draw, Color32)>,
 }
 
 fn item(ui: &mut egui::Ui, it: Item) -> (egui::Response, bool) {
@@ -99,7 +101,11 @@ fn item(ui: &mut egui::Ui, it: Item) -> (egui::Response, bool) {
         painter.rect_filled(rect, 6.0, fill);
     }
     let cy = rect.center().y;
-    let left = rect.left() + 8.0;
+    let mut left = rect.left() + 8.0;
+    if let Some((draw, color)) = it.mark {
+        draw(&painter, pos2(left + 6.0, cy), color);
+        left += 20.0;
+    }
 
     let show_eye = it.eye.is_some() && (hovered || hidden);
     let eye_rect = Rect::from_center_size(pos2(rect.right() - 12.0, cy), vec2(20.0, 20.0));
@@ -174,6 +180,7 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                         selected: selected == Some(r.target.as_str()),
                         eye: Some(hidden.hides_local(&r.name)),
                         track: ahead_behind(&r.track),
+                        mark: None,
                     },
                 );
                 if toggled {
@@ -232,6 +239,7 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                         selected: selected == Some(r.target.as_str()),
                         eye: Some(hidden.hides_tag(&r.name)),
                         track: (0, 0),
+                        mark: None,
                     },
                 );
                 if toggled {
@@ -244,8 +252,30 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         });
 
         if !snap.submodules.is_empty() {
+            let moved = &snap.status.moved_submodules;
             let (mut state, head) = section(ui, ui.make_persistent_id("submodules"), true, |ui| {
-                section_header(ui, icons::folder, tr("Submodules"), snap.submodules.len(), None);
+                let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                icons::folder(ui.painter(), rect.center(), ui.visuals().weak_text_color());
+                ui.add_space(2.0);
+                ui.label(theme::semibold(tr("Submodules")).strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(snap.submodules.len().to_string());
+                    if !moved.is_empty() {
+                        let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
+                        let color = if resp.hovered() {
+                            ui.visuals().strong_text_color()
+                        } else {
+                            status_color('M')
+                        };
+                        icons::sync(ui.painter(), rect.center(), color);
+                        if resp
+                            .on_hover_text(tr("Check out the recorded commit in every submodule"))
+                            .clicked()
+                        {
+                            acts.push(git_action(&["submodule", "update"]));
+                        }
+                    }
+                });
             });
             state.show_body_indented(&head.response, ui, |ui| {
                 for module in &snap.submodules {
@@ -254,6 +284,8 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                     } else {
                         format!("{}  ({})", module.path, tr("not initialized"))
                     };
+                    let is_moved = moved.contains(&module.path);
+                    let mark: icons::Draw = if is_moved { icons::sync } else { icons::check };
                     let (resp, _) = item(
                         ui,
                         Item {
@@ -262,6 +294,9 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                             selected: false,
                             eye: None,
                             track: (0, 0),
+                            mark: module
+                                .ready
+                                .then(|| (mark, status_color(if is_moved { 'M' } else { 'A' }))),
                         },
                     );
                     let path = repo.path.join(&module.path);
@@ -273,7 +308,9 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                             update()
                         });
                     }
-                    let tip = if module.ready {
+                    let tip = if is_moved {
+                        tr("Checked out on another commit than the one recorded here")
+                    } else if module.ready {
                         tr("Double-click to open in a new tab")
                     } else {
                         tr("Double-click to initialize")
@@ -316,6 +353,7 @@ pub fn show(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
                         selected: selected == Some(stash.hash.as_str()),
                         eye: Some(hidden.hides_stash(&stash.hash)),
                         track: (0, 0),
+                        mark: None,
                     },
                 );
                 if toggled {
@@ -494,6 +532,7 @@ fn remote_group(ui: &mut egui::Ui, repo: &Repo, remote: &str, selected: Option<&
                     selected: selected == Some(r.target.as_str()),
                     eye: Some(repo.hidden.hides_remote(&r.name)),
                     track: (0, 0),
+                    mark: None,
                 },
             );
             if toggled {

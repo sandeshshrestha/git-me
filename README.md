@@ -40,8 +40,8 @@ every month. GitMe is a single native binary written in Rust:
   a **+N** chip stands in for the rest; hover it to list them all
 - Author, date and SHA columns in the graph, hidden by default: right-click the graph's header (or open
   **Settings**) to show them. Dates use your system's regional format
-- Sidebar with local branches, remote branches, tags and stashes. Hide it with the button at its bottom or
-  `Ctrl/Cmd + B` to leave a strip of icons
+- Sidebar with local branches, remote branches, tags, submodules and stashes. Hide it with the button at
+  its bottom or `Ctrl/Cmd + B` to leave a strip of icons
 - Icon toolbar: fetch, pull and push; new branch, stash and pop; undo. Hover any icon to see what it does and
   the git command it runs. A dot on pull or push means there are commits waiting
 - The current branch sits in a chip at the left of the toolbar, with commits to push and pull
@@ -89,7 +89,9 @@ every month. GitMe is a single native binary written in Rust:
 - Open several repositories side by side in tabs; GitMe reopens them next time and only loads a tab
   when you switch to it
 - One window: starting GitMe again brings the open window to the front instead of opening a second one
-- Submodules in the sidebar; double-click one to open it in its own tab, or open a changed one from its diff
+- Submodules in the sidebar; double-click one to open it in its own tab, or open a changed one from its diff.
+  A tick or a sync icon shows whether each is on the commit recorded in the repository; the sync icon next
+  to **Submodules** runs `git submodule update`
 - Interactive rebase: right-click a commit to reorder, squash, fix up, edit or drop the commits made
   after it, oldest first, with a warning when any of them are already pushed
 - Fetch, pull, push and clone show live transfer progress, and long rebases and cherry-picks show

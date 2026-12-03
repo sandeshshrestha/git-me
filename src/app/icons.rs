@@ -412,3 +412,18 @@ pub fn clock(p: &Painter, c: Pos2, color: Color32) {
     p.circle_stroke(c, 6.5, stroke);
     p.add(Shape::line(vec![c + vec2(0.0, -4.0), c, c + vec2(3.0, 2.0)], stroke));
 }
+
+pub fn sync(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    for (from, to) in [(200.0_f32, 340.0_f32), (20.0, 160.0)] {
+        let points: Vec<Pos2> = arc(c, 5.5, from, to).collect();
+        let tip = points[8];
+        let d = vec2(-to.to_radians().sin(), to.to_radians().cos());
+        let n = d.rot90();
+        p.add(Shape::line(
+            vec![tip - 3.0 * d + 3.0 * n, tip, tip - 3.0 * d - 3.0 * n],
+            stroke,
+        ));
+        p.add(Shape::line(points, stroke));
+    }
+}

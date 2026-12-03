@@ -358,6 +358,7 @@ pub struct FileChange {
 pub struct Status {
     pub staged: Vec<FileChange>,
     pub unstaged: Vec<FileChange>,
+    pub moved_submodules: Vec<String>,
 }
 
 impl Status {
@@ -680,6 +681,9 @@ fn parse_status(out: &str) -> (Option<String>, Option<String>, Status) {
         } else if let Some(rest) = entry.strip_prefix("1 ") {
             let fields: Vec<&str> = rest.splitn(8, ' ').collect();
             if fields.len() == 8 {
+                if fields[0].ends_with('M') && fields[1].starts_with("SC") {
+                    status.moved_submodules.push(fields[7].to_string());
+                }
                 add_change(&mut status, fields[0], fields[7], None);
             }
         } else if let Some(rest) = entry.strip_prefix("2 ") {
@@ -1692,6 +1696,12 @@ mod tests {
         assert!(diff.rows.contains(&(Some(old), Some(new))));
         assert!(diff.rows.contains(&(Some(gone), Some(extra))));
         assert!(diff.rows.contains(&(None, Some(more))));
+    }
+
+    #[test]
+    fn finds_submodules_on_another_commit() {
+        let out = "1 .M SC.. 160000 160000 160000 a b lib/moved\x001 .M S.M. 160000 160000 160000 a a lib/dirty\0";
+        assert_eq!(parse_status(out).2.moved_submodules, ["lib/moved"]);
     }
 
     #[test]
