@@ -154,9 +154,14 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("All files", "Alle filer", "Alla filer"),
     (
-        "Already pushed: changing it would rewrite history others may have.",
-        "Allerede pushet: en ændring ville omskrive historik, som andre kan have.",
-        "Redan pushad: en ändring skulle skriva om historik som andra kan ha.",
+        "Already pushed. Saving rewrites this commit and {count} after it, so the branch then needs a force push.",
+        "Allerede pushet. Når du gemmer, omskrives denne commit og {count} efter den, så grenen skal derefter force-pushes.",
+        "Redan pushad. När du sparar skrivs denna commit och {count} efter den om, så grenen måste sedan force-pushas.",
+    ),
+    (
+        "Already pushed. Saving rewrites this commit, so the branch then needs a force push.",
+        "Allerede pushet. Når du gemmer, omskrives denne commit, så grenen skal derefter force-pushes.",
+        "Redan pushad. När du sparar skrivs denna commit om, så grenen måste sedan force-pushas.",
     ),
     (
         "Already pushed: undoing it would rewrite history others may have.",

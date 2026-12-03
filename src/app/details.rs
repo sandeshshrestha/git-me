@@ -129,6 +129,18 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
         let (subject, body) = detail.message.split_once('\n').unwrap_or((&detail.message, ""));
         let mut cancel = false;
         if let Some((new_subject, description)) = editing.as_mut() {
+            if let Ok(Some(later)) = detail.editable {
+                let warning = if later == 0 {
+                    tr("Already pushed. Saving rewrites this commit, so the branch then needs a force push.").into()
+                } else {
+                    trf(
+                        "Already pushed. Saving rewrites this commit and {count} after it, so the branch then needs a force push.",
+                        &[("count", &later.to_string())],
+                    )
+                };
+                ui.add(egui::Label::new(RichText::new(warning).color(ui.visuals().warn_fg_color)).wrap());
+                ui.add_space(4.0);
+            }
             ui.label(RichText::new(tr("Subject")).weak());
             ui.add(egui::TextEdit::singleline(new_subject).desired_width(f32::INFINITY));
             ui.add_space(4.0);

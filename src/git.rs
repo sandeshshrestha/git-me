@@ -891,15 +891,12 @@ pub fn blame(repo: &Path, rev: Option<&str>, path: &str) -> Result<Vec<BlameLine
     Ok(lines)
 }
 
-fn can_reword(repo: &Path, hash: &str) -> Result<(), String> {
+fn can_reword(repo: &Path, hash: &str) -> Result<Option<usize>, String> {
     if run(repo, &["symbolic-ref", "-q", "HEAD"]).is_err() {
         return Err(tr("Check out a branch to edit its commits.").into());
     }
     if run(repo, &["merge-base", "--is-ancestor", hash, "HEAD"]).is_err() {
         return Err(tr("Only commits on the current branch can be edited.").into());
-    }
-    if !run(repo, &["branch", "-r", "--contains", hash])?.trim().is_empty() {
-        return Err(tr("Already pushed: changing it would rewrite history others may have.").into());
     }
     if !run(repo, &["rev-list", "--merges", &format!("{hash}..HEAD")])?
         .trim()
@@ -907,7 +904,11 @@ fn can_reword(repo: &Path, hash: &str) -> Result<(), String> {
     {
         return Err(tr("There are merge commits after this one, so it can't be edited here.").into());
     }
-    Ok(())
+    if run(repo, &["branch", "-r", "--contains", hash])?.trim().is_empty() {
+        return Ok(None);
+    }
+    let later = run(repo, &["rev-list", "--count", &format!("{hash}..HEAD")])?;
+    Ok(Some(later.trim().parse().unwrap_or(0)))
 }
 
 fn recommit(repo: &Path, hash: &str, message: Option<&str>, parent: Option<&str>) -> Result<String, String> {
@@ -976,7 +977,7 @@ pub struct CommitDetail {
     pub date: String,
     pub message: String,
     pub files: Vec<FileChange>,
-    pub editable: Result<(), String>,
+    pub editable: Result<Option<usize>, String>,
     pub signature: Option<(char, String)>,
 }
 
@@ -2010,12 +2011,19 @@ mod tests {
     }
 
     #[test]
-    fn refuses_to_reword_pushed_commits() {
+    fn counts_the_commits_a_pushed_reword_rewrites() {
         let dir = repo("pushed", "a\n");
-        let head = run(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
-        run(&dir, &["update-ref", "refs/remotes/origin/main", &head]).unwrap();
-        assert!(can_reword(&dir, &head).is_err());
-        assert!(reword(&dir, &head, "nope").is_err());
+        let first = run(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        run(&dir, &["update-ref", "refs/remotes/origin/main", &first]).unwrap();
+        run(&dir, &["commit", "-q", "--allow-empty", "-m", "second"]).unwrap();
+        let second = run(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        assert_eq!(can_reword(&dir, &second), Ok(None));
+        assert_eq!(can_reword(&dir, &first), Ok(Some(1)));
+        reword(&dir, &first, "init, better").unwrap();
+        assert_eq!(
+            run(&dir, &["log", "-1", "--format=%s", "HEAD~"]).unwrap().trim(),
+            "init, better"
+        );
     }
 
     #[cfg(unix)]
