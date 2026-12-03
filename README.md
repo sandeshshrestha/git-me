@@ -89,7 +89,7 @@ every month. GitMe is a single native binary written in Rust:
 - Open several repositories side by side in tabs; GitMe reopens them next time and only loads a tab
   when you switch to it
 - One window: starting GitMe again brings the open window to the front instead of opening a second one
-- Submodules in the sidebar; double-click one to open it in its own tab
+- Submodules in the sidebar; double-click one to open it in its own tab, or open a changed one from its diff
 - Interactive rebase: right-click a commit to reorder, squash, fix up, edit or drop the commits made
   after it, oldest first, with a warning when any of them are already pushed
 - Fetch, pull, push and clone show live transfer progress, and long rebases and cherry-picks show

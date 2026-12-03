@@ -49,6 +49,7 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
         anchor,
         snap,
         busy,
+        path: repo_path,
         ..
     } = repo;
     let busy = busy.is_some();
@@ -155,11 +156,26 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                             }
                             _ => {}
                         }
-                        if ui.button(tr("Open file")).clicked() {
-                            acts.push(Action::OpenFile(file.path.clone()));
+                        let module = snap.submodules.iter().find(|m| m.path == file.path);
+                        match module {
+                            Some(m) if m.ready => {
+                                if ui.button(tr("Open in new tab")).clicked() {
+                                    acts.push(Action::OpenRepo(repo_path.join(&m.path)));
+                                }
+                            }
+                            Some(m) => {
+                                if ui.button(tr("Initialize")).clicked() {
+                                    acts.push(git_action(&["submodule", "update", "--init", "--", &m.path]));
+                                }
+                            }
+                            None => {
+                                if ui.button(tr("Open file")).clicked() {
+                                    acts.push(Action::OpenFile(file.path.clone()));
+                                }
+                            }
                         }
                         if file.code != '?' {
-                            if file.code != 'D' && !image && ui.button(tr("Blame")).clicked() {
+                            if module.is_none() && file.code != 'D' && !image && ui.button(tr("Blame")).clicked() {
                                 let rev = match target {
                                     DiffTarget::Commit { hash, .. } | DiffTarget::Range { to: hash, .. } => {
                                         Some(hash.clone())
