@@ -17,7 +17,9 @@ pub fn hand_over() -> bool {
     let Some(mut stream) = socket().and_then(|path| std::os::unix::net::UnixStream::connect(path).ok()) else {
         return false;
     };
-    let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
+    let token = std::env::var("XDG_ACTIVATION_TOKEN")
+        .or_else(|_| std::env::var("DESKTOP_STARTUP_ID"))
+        .unwrap_or_default();
     stream.write_all(format!("{token}\n").as_bytes()).is_ok()
 }
 
