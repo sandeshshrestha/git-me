@@ -74,12 +74,15 @@ pub fn show(
     let choose = |choice: &Choice| match (choice, snap) {
         (Choice::Branch(r), Some(snap)) if r.kind == RefKind::Remote => {
             let remote = remote_of(snap, r).unwrap_or_default();
-            checkout_remote(snap, r, &format!("{remote}/"))
+            vec![
+                Action::Jump(r.target.clone()),
+                checkout_remote(snap, r, &format!("{remote}/")),
+            ]
         }
-        (Choice::Branch(r), _) => git_action(&["switch", &r.name]),
-        (Choice::Repo(path, _), _) => Action::OpenRepo((*path).clone()),
+        (Choice::Branch(r), _) => vec![Action::Jump(r.target.clone()), git_action(&["switch", &r.name])],
+        (Choice::Repo(path, _), _) => vec![Action::OpenRepo((*path).clone())],
     };
-    let mut chosen = enter.then(|| items.get(state.selected).map_or(Action::PickRepo, choose));
+    let mut chosen = enter.then(|| items.get(state.selected).map_or(vec![Action::PickRepo], choose));
 
     let id = egui::Id::unique("palette");
     let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, 80.0));
@@ -176,7 +179,7 @@ pub fn show(
             state.selected = browse;
         }
         if resp.clicked() {
-            chosen = Some(Action::PickRepo);
+            chosen = Some(vec![Action::PickRepo]);
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -194,8 +197,8 @@ pub fn show(
         });
     });
 
-    if let Some(action) = chosen {
-        acts.push(action);
+    if let Some(actions) = chosen {
+        acts.extend(actions);
         *palette = None;
     } else if resp.should_close() {
         *palette = None;
