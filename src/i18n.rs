@@ -1142,6 +1142,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Det finns inga commits efter denna.",
     ),
     (
+        "There are no changes to stash.",
+        "Der er ingen ændringer at stashe.",
+        "Det finns inga ändringar att stasha.",
+    ),
+    (
         "There are no stashes to restore.",
         "Der er ingen stashes at gendanne.",
         "Det finns inga stashar att återställa.",

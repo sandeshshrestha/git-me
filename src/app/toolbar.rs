@@ -154,11 +154,12 @@ impl GitMe {
                             }));
                         }
                         let stash = hint(
-                            icons::button(ui, true, |p, c, color| icons::stash(p, c, color, false)),
+                            icons::button(ui, !snap.status.is_empty(), |p, c, color| icons::stash(p, c, color, false)),
                             tr("Stash"),
                             tr("Save uncommitted changes, including new files, and clean the working tree. You can pick which files.\nBring them back later with Pop."),
                             Some("git stash push --include-untracked"),
-                        );
+                        )
+                        .on_disabled_hover_text(tr("There are no changes to stash."));
                         if stash.clicked() {
                             let mut files: Vec<(String, bool)> = Vec::new();
                             for file in snap.status.staged.iter().chain(&snap.status.unstaged) {
