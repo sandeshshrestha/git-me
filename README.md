@@ -56,7 +56,7 @@ every month. GitMe is a single native binary written in Rust:
 - Right-click a new file to ignore it, every file with its extension, or its folder; GitMe adds the
   line to `.gitignore`
 - Edit the subject and description of any commit that hasn't been pushed yet, not only the last one,
-  without touching your working copy or staged changes
+  without touching your working copy or staged changes: click the commit's title in the details panel
 - Optional AI commit messages from the staged diff, with any OpenAI-compatible API (OpenAI, Ollama,
   Open WebUI and others). Enter the endpoint URL and API key under **Settings**; the model is optional
   and **Test connection** lists the ones your endpoint offers

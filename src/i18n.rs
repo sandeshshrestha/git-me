@@ -432,7 +432,6 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Släpp denna commit och fortsätt med nästa.",
     ),
     ("Drop…", "Drop…", "Släpp…"),
-    ("Edit message", "Redigér besked", "Redigera meddelande"),
     (
         "Edit remote {remote}",
         "Redigér remote {remote}",

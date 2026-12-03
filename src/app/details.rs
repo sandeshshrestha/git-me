@@ -159,18 +159,26 @@ fn commit(ui: &mut egui::Ui, repo: &mut Repo, hash: &str, busy: bool, avatars: &
                     {
                         acts.push(Action::Select(Selection::Nothing));
                     }
-                    if !busy
-                        && detail.editable.is_ok()
-                        && ui
-                            .add(egui::Button::new(tr("Edit message")).small())
-                            .on_hover_text(tr("Change the subject and description of this commit"))
-                            .clicked()
-                    {
-                        *editing = Some((subject.to_string(), body.trim().to_string()));
-                    }
                 });
             });
-            ui.label(RichText::new(subject).strong().size(15.0));
+            let title = egui::Label::new(RichText::new(subject).strong().size(15.0));
+            if !busy && detail.editable.is_ok() {
+                let bg = ui.painter().add(egui::Shape::Noop);
+                let resp = ui
+                    .add(title.selectable(false).sense(Sense::click()))
+                    .on_hover_cursor(egui::CursorIcon::Text)
+                    .on_hover_text(tr("Change the subject and description of this commit"));
+                if resp.hovered() {
+                    let fill = ui.visuals().widgets.hovered.weak_bg_fill;
+                    ui.painter()
+                        .set(bg, egui::Shape::rect_filled(resp.rect.expand(3.0), 5.0, fill));
+                }
+                if resp.clicked() {
+                    *editing = Some((subject.to_string(), body.trim().to_string()));
+                }
+            } else {
+                ui.add(title);
+            }
             if !body.trim().is_empty() {
                 ui.add_space(4.0);
                 ui.label(body.trim());
