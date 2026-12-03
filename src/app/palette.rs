@@ -1,36 +1,60 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use eframe::egui::{self, Align2, Key, Modifiers, RichText, Sense, vec2};
 
-use super::{Action, Palette, tilde};
+use super::sidebar::{checkout_remote, remote_of};
+use super::{Action, Palette, git_action, tilde};
+use crate::git::{Ref, RefKind, Snapshot};
 use crate::i18n::{tr, trf};
 
-fn matches(path: &Path, terms: &[String]) -> bool {
-    let text = tilde(path).to_lowercase();
+fn matches(text: &str, terms: &[String]) -> bool {
+    let text = text.to_lowercase();
     terms.iter().all(|t| text.contains(t.as_str()))
+}
+
+enum Choice<'a> {
+    Branch(&'a Ref),
+    Repo(&'a PathBuf, bool),
 }
 
 pub fn show(
     ctx: &egui::Context,
     palette: &mut Option<Palette>,
+    snap: Option<&Snapshot>,
     recent: &[PathBuf],
     found: Option<&[PathBuf]>,
     acts: &mut Vec<Action>,
 ) {
     let Some(state) = palette else { return };
     let terms: Vec<String> = state.query.split_whitespace().map(str::to_lowercase).collect();
-    let mut items: Vec<(&PathBuf, bool)> = recent
-        .iter()
-        .filter(|p| matches(p, &terms))
-        .map(|p| (p, true))
-        .collect();
-    for path in found.unwrap_or_default() {
-        if !recent.contains(path) && matches(path, &terms) {
-            items.push((path, false));
-        }
+    let mut items: Vec<Choice> = Vec::new();
+    if let Some(snap) = snap {
+        let local = |name: &str| snap.refs.iter().any(|r| r.kind == RefKind::Local && r.name == name);
+        let branches = snap.refs.iter().filter(|r| match r.kind {
+            RefKind::Local => snap.branch.as_deref() != Some(r.name.as_str()),
+            RefKind::Remote => remote_of(snap, r).is_some_and(|m| !local(&r.name[m.len() + 1..])),
+            RefKind::Tag => false,
+        });
+        items.extend(
+            branches
+                .filter(|r| matches(&r.name, &terms))
+                .take(8)
+                .map(Choice::Branch),
+        );
     }
-    let shown = items.len().min(12);
-    let browse = shown;
+    let repos = recent
+        .iter()
+        .map(|p| (p, true))
+        .chain(
+            found
+                .unwrap_or_default()
+                .iter()
+                .filter(|p| !recent.contains(p))
+                .map(|p| (p, false)),
+        )
+        .filter(|(p, _)| matches(&tilde(p), &terms));
+    items.extend(repos.take(8).map(|(p, r)| Choice::Repo(p, r)));
+    let browse = items.len();
     state.selected = state.selected.min(browse);
 
     let (up, down, enter) = ctx.input_mut(|i| {
@@ -47,10 +71,15 @@ pub fn show(
         state.selected += 1;
     }
     let moved = ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
-    let mut chosen = enter.then(|| match items.get(state.selected) {
-        Some((path, _)) if state.selected < browse => Action::OpenRepo((*path).clone()),
-        _ => Action::PickRepo,
-    });
+    let choose = |choice: &Choice| match (choice, snap) {
+        (Choice::Branch(r), Some(snap)) if r.kind == RefKind::Remote => {
+            let remote = remote_of(snap, r).unwrap_or_default();
+            checkout_remote(snap, r, &format!("{remote}/"))
+        }
+        (Choice::Branch(r), _) => git_action(&["switch", &r.name]),
+        (Choice::Repo(path, _), _) => Action::OpenRepo((*path).clone()),
+    };
+    let mut chosen = enter.then(|| items.get(state.selected).map_or(Action::PickRepo, choose));
 
     let id = egui::Id::unique("palette");
     let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, 80.0));
@@ -59,7 +88,11 @@ pub fn show(
         ui.style_mut().interaction.selectable_labels = false;
         let input = ui.add(
             egui::TextEdit::singleline(&mut state.query)
-                .hint_text(tr("Search repositories"))
+                .hint_text(if snap.is_some() {
+                    tr("Search branches and repositories")
+                } else {
+                    tr("Search repositories")
+                })
                 .desired_width(f32::INFINITY)
                 .font(egui::TextStyle::Heading),
         );
@@ -67,16 +100,30 @@ pub fn show(
             input.request_focus();
         }
         ui.add_space(6.0);
-        for (i, (path, is_recent)) in items.iter().take(shown).enumerate() {
-            let name = path
-                .file_name()
-                .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+        for (i, choice) in items.iter().enumerate() {
+            let (name, location, tag) = match choice {
+                Choice::Branch(r) => (
+                    r.name.clone(),
+                    String::new(),
+                    if r.kind == RefKind::Local {
+                        tr("branch")
+                    } else {
+                        tr("remote branch")
+                    },
+                ),
+                Choice::Repo(path, recent) => (
+                    path.file_name()
+                        .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into()),
+                    tilde(path),
+                    if *recent { tr("recent") } else { "" },
+                ),
+            };
             let selected = i == state.selected;
             let resp = ui
                 .horizontal(|ui| {
                     ui.set_min_width(ui.available_width());
                     let mut title = RichText::new(name).strong();
-                    let mut location = RichText::new(tilde(path)).size(12.0);
+                    let mut location = RichText::new(location).size(12.0);
                     if selected {
                         title = title.color(ui.visuals().selection.stroke.color);
                         location = location.color(ui.visuals().selection.stroke.color);
@@ -85,11 +132,9 @@ pub fn show(
                     }
                     ui.label(title);
                     ui.label(location);
-                    if *is_recent {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.weak(tr("recent"));
-                        });
-                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.weak(tag);
+                    });
                 })
                 .response
                 .interact(Sense::click());
@@ -104,7 +149,7 @@ pub fn show(
                 state.selected = i;
             }
             if resp.clicked() {
-                chosen = Some(Action::OpenRepo((*path).clone()));
+                chosen = Some(choose(choice));
             }
         }
         let selected = state.selected == browse;

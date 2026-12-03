@@ -97,7 +97,7 @@ every month. GitMe is a single native binary written in Rust:
   side and the incoming side are highlighted in different colors; use ours, use theirs or mark a file
   resolved, then continue, skip that commit, or abort and go back to where you started
 - Clicks made while git is busy are queued and run in order instead of being dropped
-- Quick repository switcher (`Ctrl+P`) that finds the Git repos on your machine
+- Quick switcher (`Ctrl+P`) for the open repository's branches and the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or your editor (`Ctrl+O`; VS Code by default). Both
   can be changed in **Settings**; **Open file** on a changed file opens it in the same editor
 - Shows **Update to x.y.z** next to the version number when a newer release is out
@@ -234,7 +234,7 @@ General, Appearance, Editor and terminal, Fetching, AI commit messages and Keybo
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl/Cmd + P` | Find and switch repositories: recent ones, plus Git repos up to 4 folders deep in your home folder. The last entry, **Browse for a folder…**, opens any other repository |
+| `Ctrl/Cmd + P` | Find and switch branches and repositories: local branches and remote branches without a local copy (picking one checks it out, like double-clicking it in the sidebar), then recent repos and Git repos up to 4 folders deep in your home folder. The last entry, **Browse for a folder…**, opens any other repository |
 | `Ctrl/Cmd + F` | Search history; `Enter` / `Shift + Enter` for next / previous match |
 | `Ctrl/Cmd + Tab` / `Ctrl/Cmd + Shift + Tab` | Next / previous tab |
 | `Ctrl/Cmd + Plus` / `Ctrl/Cmd + Minus` / `Ctrl/Cmd + 0` | Make everything larger / smaller / back to normal; GitMe remembers the size (also in **Settings**) |

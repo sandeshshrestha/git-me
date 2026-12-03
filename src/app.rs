@@ -713,6 +713,7 @@ impl eframe::App for GitMe {
         palette::show(
             &ctx,
             &mut self.palette,
+            self.repo.as_ref().map(|r| &r.snap),
             &self.settings.recent,
             self.found.as_deref(),
             &mut acts,

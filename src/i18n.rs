@@ -905,6 +905,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Search repositories", "Søg efter repositories", "Sök efter repon"),
     (
+        "Search branches and repositories",
+        "Søg efter grene og repositories",
+        "Sök efter grenar och repon",
+    ),
+    (
         "Searching your home folder…",
         "Søger i din hjemmemappe…",
         "Söker i din hemmapp…",
@@ -1228,6 +1233,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("in the working copy", "i arbejdskopien", "i arbetskopian"),
     ("not initialized", "ikke initialiseret", "inte initierad"),
     ("recent", "seneste", "senaste"),
+    ("branch", "gren", "gren"),
+    ("remote branch", "remote-gren", "fjärrgren"),
     ("staged", "tilføjet", "tillagd"),
     ("stashes", "stashes", "stashar"),
     ("tags", "tags", "taggar"),

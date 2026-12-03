@@ -86,7 +86,7 @@ Use a patch version for fixes only.
 | `src/app/sidebar.rs` | Left sidebar (local, remote, tags, submodules, stashes) and the collapsed icon rail |
 | `src/app/toolbar.rs` | Branch chip, toolbar icon groups, status bar |
 | `src/app/tabs.rs` | Repository tabs |
-| `src/app/palette.rs` | Ctrl/Cmd+P repository picker |
+| `src/app/palette.rs` | Ctrl/Cmd+P picker for branches and repositories |
 | `src/app/dialogs.rs` | Modal dialogs (confirm, branch, clone, remote, rebase, credentials) |
 | `src/app/settings_dialog.rs` | Settings dialog with its section list |
 | `src/app/theme.rs` | Fonts, visuals and shared colours (`ACCENT`, `graph_bg`, `ahead`) |
