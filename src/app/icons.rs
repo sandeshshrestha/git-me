@@ -349,3 +349,66 @@ pub fn close(p: &Painter, c: Pos2, color: Color32) {
     p.line_segment([c + vec2(-4.5, -4.5), c + vec2(4.5, 4.5)], stroke);
     p.line_segment([c + vec2(-4.5, 4.5), c + vec2(4.5, -4.5)], stroke);
 }
+
+pub fn columns(p: &Painter, c: Pos2, color: Color32, split: bool) {
+    let stroke = Stroke::new(1.5, color);
+    p.rect_stroke(
+        Rect::from_center_size(c, vec2(16.0, 13.0)),
+        2.5,
+        stroke,
+        StrokeKind::Middle,
+    );
+    if split {
+        p.line_segment([c + vec2(0.0, -6.5), c + vec2(0.0, 6.5)], stroke);
+    } else {
+        p.line_segment([c + vec2(-4.5, -2.0), c + vec2(4.5, -2.0)], stroke);
+        p.line_segment([c + vec2(-4.5, 2.0), c + vec2(2.0, 2.0)], stroke);
+    }
+}
+
+pub fn open_tab(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    let frame = vec![
+        c + vec2(-1.0, -6.0),
+        c + vec2(-6.0, -6.0),
+        c + vec2(-6.0, 6.0),
+        c + vec2(6.0, 6.0),
+        c + vec2(6.0, 1.0),
+    ];
+    p.add(Shape::line(frame, stroke));
+    p.line_segment([c + vec2(-1.0, 1.0), c + vec2(6.5, -6.5)], stroke);
+    let tip = vec![c + vec2(1.5, -6.5), c + vec2(6.5, -6.5), c + vec2(6.5, -1.5)];
+    p.add(Shape::line(tip, stroke));
+}
+
+pub fn file(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    let page = [
+        vec2(-5.5, -7.0),
+        vec2(1.5, -7.0),
+        vec2(5.5, -3.0),
+        vec2(5.5, 7.0),
+        vec2(-5.5, 7.0),
+    ];
+    p.add(Shape::closed_line(page.iter().map(|v| c + *v).collect(), stroke));
+    let fold = vec![c + vec2(1.5, -7.0), c + vec2(1.5, -3.0), c + vec2(5.5, -3.0)];
+    p.add(Shape::line(fold, stroke));
+}
+
+pub fn blame(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.circle_stroke(c + vec2(-4.0, -3.0), 2.3, stroke);
+    p.add(Shape::line(
+        arc(c + vec2(-4.0, 5.5), 4.0, 180.0, 360.0).collect(),
+        stroke,
+    ));
+    for (y, to) in [(-4.0, 7.0), (0.0, 7.0), (4.0, 5.0)] {
+        p.line_segment([c + vec2(2.0, y), c + vec2(to, y)], stroke);
+    }
+}
+
+pub fn clock(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.circle_stroke(c, 6.5, stroke);
+    p.add(Shape::line(vec![c + vec2(0.0, -4.0), c, c + vec2(3.0, 2.0)], stroke));
+}

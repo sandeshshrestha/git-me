@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use eframe::egui::{self, Align2, Color32, FontId, Rect, RichText, Sense, pos2, vec2};
 
 use super::details::status_color;
-use super::{Action, Dialog, Repo, git_action};
+use super::{Action, Dialog, Repo, git_action, icons};
 use crate::git::{Conflicts, Diff, DiffLine, DiffTarget, LineKind, RepoState};
 use crate::i18n::{tr, trf};
 
@@ -64,24 +64,27 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
     };
 
     egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(10, 6))
+        .inner_margin(egui::Margin::symmetric(10, 2))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.scope(|ui| {
-                        if ui.button(tr("Close")).on_hover_text("Esc").clicked() {
+                        if icons::button(ui, true, icons::close)
+                            .on_hover_text(tr("Close  (Esc)"))
+                            .clicked()
+                        {
                             acts.push(Action::CloseDiff);
                         }
                         let image = matches!(diff, Some(Ok(d)) if d.images.is_some());
                         let can_split = matches!(diff, Some(Ok(d)) if !d.combined && d.images.is_none());
                         if can_split {
-                            let label = if split { tr("Unified") } else { tr("Split") };
                             let tip = if split {
                                 tr("Show changes in one column")
                             } else {
                                 tr("Show old and new side by side")
                             };
-                            if ui.button(label).on_hover_text(tip).clicked() {
+                            let icon = |p: &egui::Painter, c, color| icons::columns(p, c, color, !split);
+                            if icons::button(ui, true, icon).on_hover_text(tip).clicked() {
                                 acts.push(Action::SetSplit(!split));
                             }
                         }
@@ -159,7 +162,10 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                         let module = snap.submodules.iter().find(|m| m.path == file.path);
                         match module {
                             Some(m) if m.ready => {
-                                if ui.button(tr("Open in new tab")).clicked() {
+                                if icons::button(ui, true, icons::open_tab)
+                                    .on_hover_text(tr("Open in new tab"))
+                                    .clicked()
+                                {
                                     acts.push(Action::OpenRepo(repo_path.join(&m.path)));
                                 }
                             }
@@ -169,13 +175,22 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                                 }
                             }
                             None => {
-                                if ui.button(tr("Open file")).clicked() {
+                                if icons::button(ui, true, icons::file)
+                                    .on_hover_text(tr("Open file"))
+                                    .clicked()
+                                {
                                     acts.push(Action::OpenFile(file.path.clone()));
                                 }
                             }
                         }
                         if file.code != '?' {
-                            if module.is_none() && file.code != 'D' && !image && ui.button(tr("Blame")).clicked() {
+                            if module.is_none()
+                                && file.code != 'D'
+                                && !image
+                                && icons::button(ui, true, icons::blame)
+                                    .on_hover_text(tr("Blame"))
+                                    .clicked()
+                            {
                                 let rev = match target {
                                     DiffTarget::Commit { hash, .. } | DiffTarget::Range { to: hash, .. } => {
                                         Some(hash.clone())
@@ -184,7 +199,10 @@ pub fn show(ui: &mut egui::Ui, repo: &mut Repo, split: bool, acts: &mut Vec<Acti
                                 };
                                 acts.push(Action::Blame(file.path.clone(), rev));
                             }
-                            if ui.button(tr("History")).clicked() {
+                            if icons::button(ui, true, icons::clock)
+                                .on_hover_text(tr("History"))
+                                .clicked()
+                            {
                                 acts.push(Action::FileHistory(file.path.clone()));
                             }
                         }

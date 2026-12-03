@@ -46,8 +46,8 @@ every month. GitMe is a single native binary written in Rust:
   the git command it runs. A dot on pull or push means there are commits waiting
 - The current branch sits in a chip at the left of the toolbar, with commits to push and pull
 - Add, rename and remove remotes and change their URLs: right-click **Remote** or a remote's name
-- File history (following renames) and blame for any file: right-click it, or use **History** and
-  **Blame** in the diff
+- File history (following renames) and blame for any file: right-click it, or use the clock and blame
+  icons in the diff header
 - Stashes appear in the graph next to the commit they were made on
 - Signed commits (GPG or SSH) show whether the signature is verified, untrusted, expired or bad
 - Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
@@ -104,7 +104,7 @@ every month. GitMe is a single native binary written in Rust:
 - Clicks made while git is busy are queued and run in order instead of being dropped
 - Quick switcher (`Ctrl+P`) for the open repository's branches and the Git repos on your machine
 - Open the repository in your terminal (`Ctrl+T`) or your editor (`Ctrl+O`; VS Code by default). Both
-  can be changed in **Settings**; **Open file** on a changed file opens it in the same editor
+  can be changed in **Settings**; the file icon in a diff's header opens the changed file in the same editor
 - Shows **Update to x.y.z** next to the version number when a newer release is out
 - Refreshes automatically when the repository changes, and fetches the open repository in the background
   every 5 minutes (change or turn it off in **Settings**; remotes that need a password are skipped)
@@ -227,7 +227,7 @@ General, Appearance, Editor and terminal, Fetching, AI commit messages and Keybo
 - **Click the WIP row** at the top of the graph to stage changes and commit.
 - **In a diff**, use **Stage hunk** on any hunk, or click lines (Shift-click for a range) and stage,
   unstage or discard just those lines.
-- **Split** / **Unified** in the diff header switches between side-by-side and single-column diffs.
+- The **columns** icon in the diff header switches between side-by-side and single-column diffs.
 - **Double-click** a branch in the sidebar or its label in the graph to check it out.
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
   revert them together.
