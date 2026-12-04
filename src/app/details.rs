@@ -88,7 +88,7 @@ pub(super) fn file_row(
             pos2(rect.right() - 4.0, rect.top() + 24.0),
         );
         clicked = ui
-            .put(area, egui::Button::new(RichText::new(label).size(12.0)))
+            .place(area, egui::Button::new(RichText::new(label).size(12.0)))
             .clicked();
     }
     (resp, clicked)
