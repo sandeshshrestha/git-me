@@ -806,7 +806,7 @@ dependencies = [
 
 [[package]]
 name = "gitme"
-version = "0.15.3"
+version = "0.15.4"
 dependencies = [
  "dirs",
  "eframe",
