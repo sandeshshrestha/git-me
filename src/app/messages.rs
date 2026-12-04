@@ -21,16 +21,31 @@ impl GitMe {
                     }
                     repo.loading = false;
                     repo.loaded_at = Instant::now();
+                    let status = &repo.snap.status;
+                    let index = match repo.diff.as_ref().map(|(t, _)| t) {
+                        Some(DiffTarget::Unstaged(f)) => status.unstaged.iter().position(|u| u.path == f.path),
+                        Some(DiffTarget::Staged(f)) => status.staged.iter().position(|s| s.path == f.path),
+                        _ => None,
+                    };
                     match result {
                         Ok(snap) => repo.set_snapshot(*snap),
                         Err(e) => self.error = Some(e),
                     }
                     if std::mem::take(&mut repo.reload_diff) {
                         let status = &repo.snap.status;
-                        let same = |list: &[git::FileChange], path: &str| list.iter().find(|f| f.path == path).cloned();
+                        let same_or_next = |list: &[git::FileChange], path: &str| {
+                            list.iter()
+                                .find(|f| f.path == path)
+                                .or_else(|| list.get(index?).or(list.last()))
+                                .cloned()
+                        };
                         reload = match repo.diff.as_ref().map(|(t, _)| t) {
-                            Some(DiffTarget::Unstaged(f)) => same(&status.unstaged, &f.path).map(DiffTarget::Unstaged),
-                            Some(DiffTarget::Staged(f)) => same(&status.staged, &f.path).map(DiffTarget::Staged),
+                            Some(DiffTarget::Unstaged(f)) => {
+                                same_or_next(&status.unstaged, &f.path).map(DiffTarget::Unstaged)
+                            }
+                            Some(DiffTarget::Staged(f)) => {
+                                same_or_next(&status.staged, &f.path).map(DiffTarget::Staged)
+                            }
                             _ => None,
                         };
                         if reload.is_none() {
