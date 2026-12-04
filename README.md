@@ -78,7 +78,8 @@ every month. GitMe is a single native binary written in Rust:
   or `main` or `master`). It lists those branches first, and you can untick any to keep them
 - Switching branches takes your uncommitted changes along: GitMe stashes them, switches and brings
   them back, leaving a copy in the stash only if they conflict with the new branch. When they do, a
-  banner says so and the conflicted files are listed on their own
+  banner says so and the conflicted files are listed on their own. Staged changes stay staged when
+  the new branch can take them as they are
 - Force push after amending or rebasing pushed commits: right-click a branch or the push icon. It
   uses `--force-with-lease --recurse-submodules=on-demand`, so git refuses if the remote changed since your
   last fetch

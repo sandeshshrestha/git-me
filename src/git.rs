@@ -1569,17 +1569,23 @@ pub fn switch_keeping_changes(repo: &Path, args: &[String]) -> Result<String, St
         return run(repo, args);
     }
     if let Err(e) = run(repo, args) {
-        run(repo, &["stash", "pop"])?;
+        run(repo, &["stash", "pop", "--index"])?;
         return Err(e);
     }
-    run(repo, &["stash", "pop"]).or_else(|e| {
-        if run(repo, &["diff", "--name-only", "--diff-filter=U"]).is_ok_and(|c| !c.trim().is_empty()) {
+    let conflicted = || run(repo, &["diff", "--name-only", "--diff-filter=U"]).is_ok_and(|c| !c.trim().is_empty());
+    run(repo, &["stash", "pop", "--index"]).or_else(|e| {
+        if conflicted() {
             return Ok(e);
         }
-        Err(format!(
-            "{}\n{e}",
-            tr("Switched, but your changes conflict with this branch. Resolve the conflicts; a copy stays in the stash.")
-        ))
+        run(repo, &["stash", "pop"]).or_else(|e| {
+            if conflicted() {
+                return Ok(e);
+            }
+            Err(format!(
+                "{}\n{e}",
+                tr("Switched, but your changes conflict with this branch. Resolve the conflicts; a copy stays in the stash.")
+            ))
+        })
     })
 }
 
@@ -1908,6 +1914,36 @@ mod tests {
             std::fs::read_to_string(dir.join("f.txt")).unwrap(),
             "one\n2\n3\n4\n5\n6\nseven\n"
         );
+        assert!(run(&dir, &["stash", "list"]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn switching_keeps_staged_changes_staged() {
+        let dir = repo("carry-staged", "1\n2\n3\n4\n5\n6\n7\n");
+        std::fs::write(dir.join("f.txt"), "one\n2\n3\n4\n5\n6\n7\n").unwrap();
+        run(&dir, &["add", "--", "f.txt"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n2\n3\n4\n5\n6\nseven\n").unwrap();
+        switch_keeping_changes(&dir, &["switch".to_string(), "-c".to_string(), "new".to_string()]).unwrap();
+        assert_eq!(run(&dir, &["branch", "--show-current"]).unwrap().trim(), "new");
+        let staged = run(&dir, &["diff", "--cached"]).unwrap();
+        assert!(staged.contains("+one") && !staged.contains("+seven"));
+        assert!(run(&dir, &["diff"]).unwrap().contains("+seven"));
+        assert!(run(&dir, &["stash", "list"]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn switching_unstages_changes_the_other_branch_cannot_take() {
+        let dir = repo("carry-unstaged", "1\n2\n3\n4\n5\n6\n7\n");
+        run(&dir, &["switch", "-qc", "other"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n2\n3\n4\n5\n6\n7\n").unwrap();
+        run(&dir, &["commit", "-qam", "other"]).unwrap();
+        run(&dir, &["switch", "-q", "-"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "uno\n2\n3\n4\n5\n6\n7\n").unwrap();
+        run(&dir, &["add", "--", "f.txt"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n2\n3\n4\n5\n6\nseven\n").unwrap();
+        switch_keeping_changes(&dir, &["switch".to_string(), "other".to_string()]).unwrap();
+        assert!(run(&dir, &["diff", "--cached"]).unwrap().is_empty());
+        assert!(run(&dir, &["diff"]).unwrap().contains("+seven"));
         assert!(run(&dir, &["stash", "list"]).unwrap().is_empty());
     }
 
