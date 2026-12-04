@@ -1,6 +1,6 @@
 use eframe::egui::{self, Align2, Color32, FontId, Key, Modifiers, Rect, RichText, Sense, pos2, vec2};
 
-use super::{Action, Repo, Selection, confirm, git_action, icons, theme};
+use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, theme};
 use crate::avatar::Avatars;
 use crate::git::{DiffTarget, FileChange, RepoState};
 use crate::i18n::{tr, trf};
@@ -94,8 +94,16 @@ pub(super) fn file_row(
     (resp, clicked)
 }
 
-fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, up: bool, enabled: bool) -> bool {
-    let mut clicked = false;
+fn section_header(
+    ui: &mut egui::Ui,
+    title: &str,
+    count: usize,
+    button: &str,
+    up: bool,
+    enabled: bool,
+    discard: bool,
+) -> (bool, bool) {
+    let (mut clicked, mut discarded) = (false, false);
     ui.horizontal(|ui| {
         ui.label(theme::semibold(title).strong());
         ui.weak(count.to_string());
@@ -103,9 +111,14 @@ fn section_header(ui: &mut egui::Ui, title: &str, count: usize, button: &str, up
             clicked = icons::button(ui, enabled, |p, c, color| icons::bar_arrow(p, c, color, up))
                 .on_hover_text(button)
                 .clicked();
+            if discard {
+                discarded = icons::button(ui, enabled, icons::trash)
+                    .on_hover_text(tr("Discard all…"))
+                    .clicked();
+            }
         });
     });
-    clicked
+    (clicked, discarded)
 }
 
 pub fn show(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, avatars: &Avatars, acts: &mut Vec<Action>) {
@@ -458,7 +471,10 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
                 tr("Mark all resolved"),
                 false,
                 !busy,
-            ) {
+                false,
+            )
+            .0
+            {
                 let mut args = vec!["add", "--"];
                 args.extend(conflicted.iter().map(|f| f.path.as_str()));
                 acts.push(git_action(&args));
@@ -468,15 +484,20 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
             }
             ui.add_space(12.0);
         }
-        if section_header(
+        let (stage, discard) = section_header(
             ui,
             tr("Unstaged"),
             unstaged.len(),
             tr("Stage all"),
             false,
             !busy && !unstaged.is_empty(),
-        ) {
+            true,
+        );
+        if stage {
             acts.push(git_action(&["add", "-A"]));
+        }
+        if discard {
+            acts.push(Action::Dialog(Dialog::DiscardAll(unstaged.len())));
         }
         for file in &unstaged {
             row(ui, file, acts);
@@ -490,7 +511,10 @@ fn working_tree(ui: &mut egui::Ui, repo: &mut Repo, busy: bool, ai_ready: bool, 
             tr("Unstage all"),
             true,
             !busy && !status.staged.is_empty(),
-        ) {
+            false,
+        )
+        .0
+        {
             acts.push(git_action(&["reset", "-q"]));
         }
         for file in &status.staged {

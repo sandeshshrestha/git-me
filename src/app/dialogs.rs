@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Key, RichText};
 
-use super::{Action, Dialog, icons, short};
+use super::{Action, Dialog, git_action, icons, short};
 use crate::askpass::Request;
 use crate::git::{Step, rebase_todo};
 use crate::i18n::{tr, trf};
@@ -270,6 +270,20 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                         }
                         Action::Git(args)
                     })
+                });
+            }
+            Dialog::DiscardAll(count) => {
+                ui.label(RichText::new(tr("Are you sure?")).strong().size(15.0));
+                ui.add_space(6.0);
+                ui.label(trf(
+                    "Discard the unstaged changes in {count} file(s)? New files are deleted; staged changes are kept. This can't be undone.",
+                    &[("count", &count.to_string())],
+                ));
+                done = buttons(ui, tr("Discard all"), true).map(|ok| {
+                    if ok {
+                        acts.push(git_action(&["restore", "--ignore-unmerged", "--", ":/"]));
+                    }
+                    ok.then(|| git_action(&["clean", "-fd", "--", ":/"]))
                 });
             }
             Dialog::Cleanup {

@@ -308,6 +308,27 @@ pub fn broom(p: &Painter, c: Pos2, color: Color32) {
     p.line_segment([collar + along * 2.5, end], stroke);
 }
 
+pub fn trash(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    p.line_segment([c + vec2(-6.5, -4.0), c + vec2(6.5, -4.0)], stroke);
+    let lid = vec![
+        c + vec2(-2.5, -4.0),
+        c + vec2(-2.5, -6.5),
+        c + vec2(2.5, -6.5),
+        c + vec2(2.5, -4.0),
+    ];
+    p.add(Shape::line(lid, stroke));
+    let can = vec![
+        c + vec2(-5.0, -4.0),
+        c + vec2(-4.0, 6.5),
+        c + vec2(4.0, 6.5),
+        c + vec2(5.0, -4.0),
+    ];
+    p.add(Shape::line(can, stroke));
+    p.line_segment([c + vec2(-1.5, -1.0), c + vec2(-1.5, 3.5)], stroke);
+    p.line_segment([c + vec2(1.5, -1.0), c + vec2(1.5, 3.5)], stroke);
+}
+
 pub fn plus(p: &Painter, c: Pos2, color: Color32) {
     let stroke = Stroke::new(1.6, color);
     p.line_segment([c + vec2(-6.0, 0.0), c + vec2(6.0, 0.0)], stroke);

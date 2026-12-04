@@ -426,11 +426,13 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("Delete…", "Slet…", "Ta bort…"),
     ("Description", "Beskrivelse", "Beskrivning"),
     ("Discard 1 line", "Kassér 1 linje", "Kasta 1 rad"),
+    ("Discard all", "Kassér alt", "Kasta allt"),
     (
         "Discard all unstaged changes to {path}?",
         "Kassér alle ikke-tilføjede ændringer i {path}?",
         "Kasta alla ej tillagda ändringar i {path}?",
     ),
+    ("Discard all…", "Kassér alt…", "Kasta allt…"),
     ("Discard changes…", "Kassér ændringer…", "Kasta ändringar…"),
     ("Discard hunk", "Kassér blok", "Kasta block"),
     (
@@ -442,6 +444,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Discard the selected changes from your working copy? This can't be undone.",
         "Kassér de valgte ændringer fra din arbejdskopi? Det kan ikke fortrydes.",
         "Kasta de valda ändringarna från din arbetskopia? Det går inte att ångra.",
+    ),
+    (
+        "Discard the unstaged changes in {count} file(s)? New files are deleted; staged changes are kept. This can't be undone.",
+        "Kassér de ikke-stagede ændringer i {count} fil(er)? Nye filer slettes; stagede ændringer bevares. Det kan ikke fortrydes.",
+        "Kasta de ostagade ändringarna i {count} fil(er)? Nya filer raderas; stagade ändringar behålls. Det går inte att ångra.",
     ),
     ("Discard {count} lines", "Kassér {count} linjer", "Kasta {count} rader"),
     ("Dismiss", "Luk", "Stäng"),

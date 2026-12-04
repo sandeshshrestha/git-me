@@ -53,6 +53,8 @@ every month. GitMe is a single native binary written in Rust:
 - Hide branches, whole remotes, tags or stashes from the graph with the eye icon; GitMe remembers it
   per repository
 - Stage, unstage and discard whole files, single hunks or individual lines, then commit or amend
+- Discard every unstaged change at once with the bin icon next to **Unstaged**, after confirming. New
+  files are deleted, staged changes are kept
 - Right-click a new file to ignore it, every file with its extension, or its folder; GitMe adds the
   line to `.gitignore`
 - Edit the subject and description of any commit on the current branch, not only the last one, without

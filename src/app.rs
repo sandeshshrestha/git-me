@@ -93,6 +93,7 @@ enum Dialog {
         files: Vec<(String, bool)>,
     },
     Rebase(git::RebasePlan),
+    DiscardAll(usize),
     Cleanup {
         base: String,
         remotes: Vec<String>,
