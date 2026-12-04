@@ -272,6 +272,47 @@ pub fn show(ctx: &egui::Context, dialog: &mut Option<Dialog>, acts: &mut Vec<Act
                     })
                 });
             }
+            Dialog::Cleanup {
+                base,
+                remotes,
+                branches,
+            } => {
+                ui.label(RichText::new(tr("Clean up branches")).strong().size(15.0));
+                ui.add_space(6.0);
+                if !remotes.is_empty() {
+                    ui.label(trf(
+                        "Remove remote branches that no longer exist on {remotes}.",
+                        &[("remotes", &remotes.join(", "))],
+                    ));
+                    ui.add_space(4.0);
+                }
+                if branches.is_empty() {
+                    ui.weak(trf("No local branches are merged into {base}.", &[("base", base)]));
+                } else {
+                    ui.label(trf(
+                        "Delete these local branches, already merged into {base}:",
+                        &[("base", base)],
+                    ));
+                    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                        for (name, on) in branches.iter_mut() {
+                            ui.checkbox(on, name.as_str());
+                        }
+                    });
+                }
+                let chosen: Vec<String> = branches.iter().filter(|(_, on)| *on).map(|(b, _)| b.clone()).collect();
+                done = buttons(ui, tr("Clean up"), !remotes.is_empty() || !chosen.is_empty()).map(|ok| {
+                    if ok && !remotes.is_empty() {
+                        let mut prune = vec!["remote".to_string(), "prune".into(), "--".into()];
+                        prune.extend(remotes.iter().cloned());
+                        acts.push(Action::Git(prune));
+                    }
+                    (ok && !chosen.is_empty()).then(|| {
+                        let mut delete = vec!["branch".to_string(), "-D".into(), "--".into()];
+                        delete.extend(chosen);
+                        Action::Git(delete)
+                    })
+                });
+            }
             Dialog::Rebase(plan) => {
                 ui.set_width(560.0);
                 ui.label(

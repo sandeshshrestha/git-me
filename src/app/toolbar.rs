@@ -153,6 +153,15 @@ impl GitMe {
                                 checkout: true,
                             }));
                         }
+                        let cleanup = hint(
+                            icons::button(ui, true, icons::broom),
+                            tr("Clean up branches"),
+                            tr("Remove remote branches deleted on the remote, and local branches already merged into the main branch. You see the list first."),
+                            Some("git remote prune · git branch -D"),
+                        );
+                        if cleanup.clicked() {
+                            acts.push(Action::PlanCleanup);
+                        }
                         let stash = hint(
                             icons::button(ui, !snap.status.is_empty(), |p, c, color| icons::stash(p, c, color, false)),
                             tr("Stash"),

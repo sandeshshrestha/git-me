@@ -1622,6 +1622,40 @@ pub fn rebase_plan(repo: &Path, base: &str) -> Result<RebasePlan, String> {
     })
 }
 
+pub fn merged_branches(repo: &Path) -> Result<(String, Vec<String>), String> {
+    let full = run(repo, &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"])
+        .map(|out| out.trim().to_string())
+        .ok()
+        .or_else(|| {
+            ["refs/heads/main", "refs/heads/master"]
+                .into_iter()
+                .find(|r| run(repo, &["rev-parse", "-q", "--verify", r]).is_ok())
+                .map(String::from)
+        })
+        .ok_or(tr(
+            "Couldn't find the main branch: there is no origin/HEAD, main or master.",
+        ))?;
+    let main = full
+        .strip_prefix("refs/remotes/origin/")
+        .or(full.strip_prefix("refs/heads/"))
+        .unwrap_or(&full);
+    let branches = run(
+        repo,
+        &[
+            "for-each-ref",
+            &format!("--merged={full}"),
+            "--format=%(worktreepath)%1f%(refname:lstrip=2)",
+            "refs/heads",
+        ],
+    )?
+    .lines()
+    .filter_map(|line| line.split_once('\x1f'))
+    .filter(|(worktree, name)| worktree.is_empty() && name != &main)
+    .map(|(_, name)| name.to_string())
+    .collect();
+    Ok((full.strip_prefix("refs/remotes/").unwrap_or(main).to_string(), branches))
+}
+
 pub fn rebase_todo(steps: &[RebaseStep]) -> String {
     steps
         .iter()
@@ -2119,5 +2153,30 @@ mod tests {
         let head = run(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
         run(&dir, &["update-ref", "refs/remotes/origin/main", &head]).unwrap();
         assert!(last_move(&dir).unwrap().blocked.is_some());
+    }
+
+    #[test]
+    fn merged_branches_skips_main_checked_out_and_unmerged_ones() {
+        let dir = repo("merged", "a\n");
+        run(&dir, &["branch", "-M", "main"]).unwrap();
+        run(&dir, &["branch", "done"]).unwrap();
+        run(&dir, &["switch", "-qc", "work"]).unwrap();
+        std::fs::write(dir.join("f.txt"), "b\n").unwrap();
+        run(&dir, &["commit", "-qam", "work"]).unwrap();
+        run(&dir, &["branch", "open"]).unwrap();
+        run(&dir, &["switch", "-q", "main"]).unwrap();
+        run(&dir, &["switch", "-qc", "here"]).unwrap();
+        assert_eq!(merged_branches(&dir).unwrap(), ("main".into(), vec!["done".into()]));
+
+        let main = run(&dir, &["rev-parse", "work"]).unwrap().trim().to_string();
+        run(&dir, &["update-ref", "refs/remotes/origin/main", &main]).unwrap();
+        run(
+            &dir,
+            &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+        )
+        .unwrap();
+        let (base, branches) = merged_branches(&dir).unwrap();
+        assert_eq!(base, "origin/main");
+        assert_eq!(branches, ["done", "open", "work"]);
     }
 }

@@ -175,6 +175,20 @@ impl GitMe {
                         }
                     }
                 }
+                Msg::Merged(path, result) => {
+                    if let Some(repo) = self.repo.as_ref().filter(|r| r.path == path) {
+                        match result {
+                            Ok((base, branches)) => {
+                                self.dialog = Some(Dialog::Cleanup {
+                                    base,
+                                    remotes: repo.snap.remotes.clone(),
+                                    branches: branches.into_iter().map(|b| (b, true)).collect(),
+                                })
+                            }
+                            Err(e) => self.error = Some(e),
+                        }
+                    }
+                }
                 Msg::Reworded(path, result) => {
                     let active = self.repo.as_ref().is_some_and(|r| r.path == path);
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {

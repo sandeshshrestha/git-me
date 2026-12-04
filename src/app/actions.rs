@@ -60,6 +60,7 @@ pub(super) enum Action {
     SetGravatar(bool),
     Reword(String, String),
     PlanRebase(String),
+    PlanCleanup,
     OpenSettings,
     TestAi(Ai),
     SaveAi(Ai),
@@ -336,6 +337,12 @@ impl GitMe {
                     let result = git::reword(&path, &hash, &message);
                     Msg::Reworded(path, result)
                 });
+            }
+            Action::PlanCleanup => {
+                let Some(repo) = &self.repo else { return };
+                let path = repo.path.clone();
+                self.worker
+                    .spawn(move || Msg::Merged(path.clone(), git::merged_branches(&path)));
             }
             Action::PlanRebase(base) => {
                 let Some(repo) = &self.repo else { return };

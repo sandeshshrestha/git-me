@@ -27,6 +27,7 @@ pub enum Msg {
     Generated(PathBuf, Result<String, String>),
     Reworded(PathBuf, Result<String, String>),
     RebasePlan(PathBuf, Result<crate::git::RebasePlan, String>),
+    Merged(PathBuf, Result<(String, Vec<String>), String>),
     Avatar(String, Option<egui::ColorImage>),
     Progress(Option<PathBuf>, String),
     Fetched(PathBuf),

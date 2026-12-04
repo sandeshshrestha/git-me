@@ -42,7 +42,7 @@ every month. GitMe is a single native binary written in Rust:
   **Settings**) to show them. Dates use your system's regional format
 - Sidebar with local branches, remote branches, tags, submodules and stashes. Hide it with the button at
   its bottom or `Ctrl/Cmd + B` to leave a strip of icons
-- Icon toolbar: fetch, pull and push; new branch, stash and pop; undo. Hover any icon to see what it does and
+- Icon toolbar: fetch, pull and push; new branch, clean up, stash and pop; undo. Hover any icon to see what it does and
   the git command it runs. A dot on pull or push means there are commits waiting
 - The current branch sits in a chip at the left of the toolbar, with commits to push and pull
 - Add, rename and remove remotes and change their URLs: right-click **Remote** or a remote's name
@@ -71,6 +71,9 @@ every month. GitMe is a single native binary written in Rust:
 - After a push, the link GitLab, GitHub, Gitea or Bitbucket prints for opening a merge or pull request
   appears in a banner; click it to open the page in your browser
 - Checkout, create, rename, delete, merge, rebase and reset to branches from a right-click menu
+- Clean up branches with the broom icon: it prunes remote branches deleted on the remote
+  (`git remote prune`) and deletes local branches already merged into the main branch (`origin/HEAD`,
+  or `main` or `master`). It lists those branches first, and you can untick any to keep them
 - Switching branches takes your uncommitted changes along: GitMe stashes them, switches and brings
   them back, leaving a copy in the stash only if they conflict with the new branch. When they do, a
   banner says so and the conflicted files are listed on their own
@@ -272,7 +275,7 @@ Settings and the list of recent repositories are stored in your user config fold
   downloaded build tools. CI checks every dependency against the RustSec advisory database and an
   allow-list of licenses on each push and every Monday, using `cargo deny`.
 - GitMe has no accounts or telemetry. Its only connections are:
-  - fetches, pulls, pushes and clones, made by your own git: the ones you start, plus a background
+  - fetches, pulls, pushes, clones and remote prunes, made by your own git: the ones you start, plus a background
     fetch of the open repository every 5 minutes (**Settings → Fetching**);
   - GitHub's latest-release endpoint, at most once a day, to show when a new version is out. Nothing
     about you or your repositories is sent. Turn it off in **Settings → General**;

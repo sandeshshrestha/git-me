@@ -266,6 +266,8 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Cherry-picka {count} commits",
     ),
     ("Choose", "Vælg", "Välj"),
+    ("Clean up", "Ryd op", "Rensa"),
+    ("Clean up branches", "Ryd op i grene", "Rensa grenar"),
     ("Clear", "Ryd", "Rensa"),
     ("Clear selection", "Ryd markering", "Rensa markering"),
     (
@@ -361,6 +363,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Kunde inte uppdatera .gitignore: {error}",
     ),
     (
+        "Couldn't find the main branch: there is no origin/HEAD, main or master.",
+        "Kunne ikke finde hovedgrenen: der er ingen origin/HEAD, main eller master.",
+        "Hittade inte huvudgrenen: det finns ingen origin/HEAD, main eller master.",
+    ),
+    (
         "Create a branch from the current commit and check it out.",
         "Opret en gren fra den nuværende commit og skift til den.",
         "Skapa en gren från den aktuella commiten och byt till den.",
@@ -405,6 +412,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Delete the untracked file {path}?",
         "Slet den usporede fil {path}?",
         "Ta bort den ospårade filen {path}?",
+    ),
+    (
+        "Delete these local branches, already merged into {base}:",
+        "Slet disse lokale grene, der allerede er flettet ind i {base}:",
+        "Ta bort de här lokala grenarna, som redan är sammanslagna med {base}:",
     ),
     (
         "Delete {stash}? Its changes will be lost.",
@@ -592,6 +604,21 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Follows your system unless you pick another.",
         "Følger dit system, medmindre du vælger et andet.",
         "Följer ditt system om du inte väljer ett annat.",
+    ),
+    (
+        "No local branches are merged into {base}.",
+        "Ingen lokale grene er flettet ind i {base}.",
+        "Inga lokala grenar är sammanslagna med {base}.",
+    ),
+    (
+        "Remove remote branches deleted on the remote, and local branches already merged into the main branch. You see the list first.",
+        "Fjern fjerngrene, der er slettet på remoten, og lokale grene, der allerede er flettet ind i hovedgrenen. Du ser listen først.",
+        "Ta bort fjärrgrenar som raderats på remoten, och lokala grenar som redan är sammanslagna med huvudgrenen. Du ser listan först.",
+    ),
+    (
+        "Remove remote branches that no longer exist on {remotes}.",
+        "Fjern fjerngrene, der ikke længere findes på {remotes}.",
+        "Ta bort fjärrgrenar som inte längre finns på {remotes}.",
     ),
     (
         "Remove the submodule {path}? The removal is staged for you to commit.",

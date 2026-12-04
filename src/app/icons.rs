@@ -292,6 +292,22 @@ pub fn new_branch(p: &Painter, c: Pos2, color: Color32) {
     ));
 }
 
+pub fn broom(p: &Painter, c: Pos2, color: Color32) {
+    let stroke = Stroke::new(1.5, color);
+    let (along, across) = (vec2(-1.0, 1.0).normalized(), vec2(1.0, 1.0).normalized());
+    let collar = c + vec2(1.5, -1.5);
+    let end = collar + along * 7.0;
+    p.line_segment([collar - along * 6.5, collar], stroke);
+    let head = vec![
+        collar - across * 2.5,
+        collar + across * 2.5,
+        end + across * 4.5,
+        end - across * 4.5,
+    ];
+    p.add(Shape::closed_line(head, stroke));
+    p.line_segment([collar + along * 2.5, end], stroke);
+}
+
 pub fn plus(p: &Painter, c: Pos2, color: Color32) {
     let stroke = Stroke::new(1.6, color);
     p.line_segment([c + vec2(-6.0, 0.0), c + vec2(6.0, 0.0)], stroke);
