@@ -249,7 +249,7 @@ General, Appearance, Editor and terminal, Fetching, AI commit messages and Keybo
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl/Cmd + P` | Find and switch branches and repositories: local branches and remote branches without a local copy (picking one checks it out and selects it in the graph, like double-clicking it in the sidebar), then recent repos and Git repos up to 4 folders deep in your home folder. The last entry, **Browse for a folder…**, opens any other repository. Small spelling mistakes still match, with the closest matches first |
+| `Ctrl/Cmd + P` | Find and switch branches and repositories: local branches and remote branches without a local copy (picking one checks it out and selects it in the graph, like double-clicking it in the sidebar), then recent repos and Git repos up to 4 folders deep in your home folder; a repository whose folder is gone drops out of the list. The last entry, **Browse for a folder…**, opens any other repository. Small spelling mistakes still match, with the closest matches first |
 | `Ctrl/Cmd + F` | Search history; `Enter` / `Shift + Enter` for next / previous match |
 | `Ctrl/Cmd + Tab` / `Ctrl/Cmd + Shift + Tab` | Next / previous tab |
 | `Ctrl/Cmd + Plus` / `Ctrl/Cmd + Minus` / `Ctrl/Cmd + 0` | Make everything larger / smaller / back to normal; GitMe remembers the size (also in **Settings**) |

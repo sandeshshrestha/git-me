@@ -660,7 +660,12 @@ impl GitMe {
                     query: String::new(),
                     selected: 0,
                 });
-                if self.found.is_none() && !self.scanning {
+                let recent = self.settings.recent.len();
+                self.settings.recent.retain(|p| p.exists());
+                if self.settings.recent.len() != recent {
+                    self.settings.save();
+                }
+                if !self.scanning {
                     self.scanning = true;
                     self.worker.spawn(|| Msg::Scanned(scan::find_repos()));
                 }
