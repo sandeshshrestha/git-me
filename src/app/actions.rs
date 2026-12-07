@@ -34,6 +34,8 @@ pub(super) enum Action {
     PickRepo,
     InitRepo,
     CloseTab(usize),
+    CloseOtherTabs(usize),
+    CloseAllTabs,
     SwitchTab(usize),
     Clone(String, PathBuf),
     Terminal,
@@ -566,6 +568,8 @@ impl GitMe {
                 }
             }
             Action::CloseTab(index) => self.close_tab(ctx, index),
+            Action::CloseOtherTabs(index) => self.close_other_tabs(ctx, index),
+            Action::CloseAllTabs => self.close_all_tabs(ctx),
             Action::SwitchTab(index) => self.switch_tab(ctx, index),
             Action::Clone(url, dest) => {
                 if self.cloning.is_some() {

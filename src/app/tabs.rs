@@ -64,6 +64,21 @@ impl GitMe {
         self.save_tabs();
     }
 
+    pub(super) fn close_other_tabs(&mut self, ctx: &egui::Context, index: usize) {
+        self.switch_tab(ctx, index);
+        self.others.clear();
+        self.active = 0;
+        self.save_tabs();
+    }
+
+    pub(super) fn close_all_tabs(&mut self, ctx: &egui::Context) {
+        self.others.clear();
+        self.repo = None;
+        self.active = 0;
+        self.show_title(ctx);
+        self.save_tabs();
+    }
+
     pub(super) fn tab_mut<'a>(repo: &'a mut Option<Repo>, others: &'a mut [Repo], path: &Path) -> Option<&'a mut Repo> {
         match repo {
             Some(repo) if repo.path == path => Some(repo),
@@ -132,7 +147,17 @@ impl GitMe {
                         } else if resp.clicked() {
                             acts.push(Action::SwitchTab(i));
                         }
-                        resp.on_hover_text(tilde(path));
+                        resp.on_hover_text(tilde(path)).context_menu(|ui| {
+                            if ui.button(tr("Close tab")).clicked() {
+                                acts.push(Action::CloseTab(i));
+                            }
+                            if ui.button(tr("Close other tabs")).clicked() {
+                                acts.push(Action::CloseOtherTabs(i));
+                            }
+                            if ui.button(tr("Close all tabs")).clicked() {
+                                acts.push(Action::CloseAllTabs);
+                            }
+                        });
                     }
                     let add = icons::button(ui, true, icons::plus);
                     if hint(

@@ -94,7 +94,7 @@ every month. GitMe is a single native binary written in Rust:
   or `Ctrl/Cmd + Z`; undoing a commit keeps its changes staged, and pushed work is never rewritten
 - Clone and create repositories
 - Open several repositories side by side in tabs; GitMe reopens them next time and only loads a tab
-  when you switch to it
+  when you switch to it. Right-click a tab to close it, the other tabs or all of them
 - One window: starting GitMe again brings the open window to the front instead of opening a second one
 - Submodules in the sidebar; double-click one to open it in its own tab, or open a changed one from its diff.
   A tick or a sync icon shows whether each is on the commit recorded in the repository; the sync icon next
