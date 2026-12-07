@@ -597,13 +597,14 @@ impl GitMe {
         if gained_focus && self.git_version.is_none() {
             self.git_version = git::version();
         }
-        let Some(repo) = &self.repo else { return };
+        let Some(repo) = &mut self.repo else { return };
         if repo.loading || repo.busy.is_some() {
             return;
         }
         let fresh = repo.loaded_at.elapsed() < Duration::from_secs(2);
         if repo.dirty.swap(false, Ordering::Relaxed) {
             repo.index_dirty.store(false, Ordering::Relaxed);
+            repo.reload_diff = matches!(repo.diff, Some((DiffTarget::Staged(_) | DiffTarget::Unstaged(_), _)));
             self.refresh();
         } else if repo.index_dirty.swap(false, Ordering::Relaxed) || (gained_focus && !fresh) {
             self.refresh_status();

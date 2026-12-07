@@ -64,6 +64,8 @@ impl GitMe {
                     repo.loaded_at = Instant::now();
                     match result {
                         Ok(fresh) if fresh.head != repo.snap.head || fresh.branch != repo.snap.branch => {
+                            repo.reload_diff =
+                                matches!(repo.diff, Some((DiffTarget::Staged(_) | DiffTarget::Unstaged(_), _)));
                             Self::load(&self.worker, repo);
                         }
                         Ok(fresh) => {
@@ -72,6 +74,29 @@ impl GitMe {
                             repo.snap.progress = fresh.progress;
                             if repo.snap.layout.wip != repo.snap.wip_parent() {
                                 repo.snap.lay_out();
+                            }
+                            let status = &repo.snap.status;
+                            match repo.diff.as_ref().map(|(t, _)| t) {
+                                Some(DiffTarget::Unstaged(f)) => {
+                                    reload = status
+                                        .unstaged
+                                        .iter()
+                                        .find(|u| u.path == f.path)
+                                        .cloned()
+                                        .map(DiffTarget::Unstaged);
+                                }
+                                Some(DiffTarget::Staged(f)) => {
+                                    reload = status
+                                        .staged
+                                        .iter()
+                                        .find(|s| s.path == f.path)
+                                        .cloned()
+                                        .map(DiffTarget::Staged);
+                                }
+                                _ => continue,
+                            }
+                            if reload.is_none() {
+                                repo.diff = None;
                             }
                         }
                         Err(e) => self.error = Some(e),
