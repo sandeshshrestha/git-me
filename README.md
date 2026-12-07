@@ -102,6 +102,7 @@ every month. GitMe is a single native binary written in Rust:
   commit, update, open, copy or delete it, or to edit `.gitmodules`
 - Interactive rebase: right-click a commit to reorder, squash, fix up, edit or drop the commits made
   after it, oldest first, with a warning when any of them are already pushed
+- Drop a single commit from the current branch: right-click it and choose **Drop commit…**
 - Fetch, pull, push and clone show live transfer progress, and long rebases and cherry-picks show
   which commit they are on (for example "Rebasing commit 972 of 1500")
 - When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped.

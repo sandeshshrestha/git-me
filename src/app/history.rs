@@ -3,7 +3,7 @@ use eframe::egui::{
     pos2, vec2,
 };
 
-use super::{Action, Dialog, Repo, Selection, git_action, icons, reset_menu, short, sidebar};
+use super::{Action, Dialog, Repo, Selection, confirm, git_action, icons, reset_menu, short, sidebar};
 use crate::avatar::Avatars;
 use std::collections::HashMap;
 
@@ -915,6 +915,15 @@ fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<A
             .clicked()
     {
         acts.push(Action::PlanRebase(hash.to_string()));
+    }
+    if repo.snap.branch.is_some() && commit.parents.len() == 1 && ui.button(tr("Drop commit…")).clicked() {
+        acts.push(confirm(
+            trf(
+                "Drop commit {commit} from {head}? Its changes are removed and the commits after it are rewritten, so a pushed branch then needs a force push.",
+                &[("commit", short(hash)), ("head", head)],
+            ),
+            &["rebase", "--onto", &format!("{hash}^"), hash],
+        ));
     }
     ui.separator();
     if ui.button(tr("Copy commit hash")).clicked() {
