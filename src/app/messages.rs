@@ -40,9 +40,9 @@ impl GitMe {
                                 .cloned()
                         };
                         reload = match repo.diff.as_ref().map(|(t, _)| t) {
-                            Some(DiffTarget::Unstaged(f)) => {
-                                same_or_next(&status.unstaged, &f.path).map(DiffTarget::Unstaged)
-                            }
+                            Some(DiffTarget::Unstaged(f)) => same_or_next(&status.unstaged, &f.path)
+                                .map(DiffTarget::Unstaged)
+                                .or_else(|| status.staged.first().cloned().map(DiffTarget::Staged)),
                             Some(DiffTarget::Staged(f)) => {
                                 same_or_next(&status.staged, &f.path).map(DiffTarget::Staged)
                             }
