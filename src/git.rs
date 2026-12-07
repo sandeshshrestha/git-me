@@ -187,6 +187,13 @@ pub fn rejected_branch(error: &str) -> Option<String> {
     })
 }
 
+pub fn unmerged_branch(error: &str) -> Option<&str> {
+    error.lines().find_map(|line| {
+        line.strip_prefix("error: the branch '")?
+            .strip_suffix("' is not fully merged")
+    })
+}
+
 fn is_progress(line: &str) -> bool {
     let line = line.strip_prefix("remote: ").unwrap_or(line);
     line.contains("% (") || line.ends_with(", done.")
@@ -1883,6 +1890,17 @@ mod tests {
             rejected_branch(" ! [remote rejected] dev -> dev (pre-receive hook declined)\n"),
             None
         );
+    }
+
+    #[test]
+    fn finds_the_branch_git_refused_to_delete() {
+        let dir = repo("unmerged", "a\n");
+        run(&dir, &["switch", "-qc", "fix/login"]).unwrap();
+        run(&dir, &["commit", "-qm", "work", "--allow-empty"]).unwrap();
+        run(&dir, &["switch", "-q", "-"]).unwrap();
+        let error = run(&dir, &["branch", "-d", "fix/login"]).unwrap_err();
+        assert_eq!(unmerged_branch(&error), Some("fix/login"));
+        assert_eq!(unmerged_branch("error: branch 'gone' not found"), None);
     }
 
     #[test]

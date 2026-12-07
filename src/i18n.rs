@@ -553,6 +553,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Force delete…", "Tving sletning…", "Tvinga borttagning…"),
     (
+        "Branch {branch} is not fully merged. Force delete it? Commits not on any other branch will be lost.",
+        "Grenen {branch} er ikke flettet helt. Tving sletning af den? Commits, der ikke er på en anden gren, går tabt.",
+        "Grenen {branch} är inte helt sammanslagen. Tvinga borttagning av den? Commits som inte finns på någon annan gren går förlorade.",
+    ),
+    (
         "Force push {branch}? The remote branch is replaced with yours, dropping commits on it you haven't pulled. Git refuses if it changed since your last fetch.",
         "Force push {branch}? Grenen på remote erstattes med din, og commits på den, du ikke har pullet, forsvinder. Git nægter, hvis den er ændret siden din seneste fetch.",
         "Force-pusha {branch}? Grenen på remote ersätts med din, och commits på den som du inte har pullat försvinner. Git vägrar om den har ändrats sedan din senaste fetch.",

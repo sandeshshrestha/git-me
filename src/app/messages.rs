@@ -4,7 +4,7 @@ use eframe::egui;
 
 use super::{Action, Dialog, FileView, GitMe, Selection, now};
 use crate::git::{self, DiffTarget, RepoState};
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::worker::Msg;
 
 impl GitMe {
@@ -139,12 +139,25 @@ impl GitMe {
                             repo.review = Some(link);
                         }
                     }
+                    let active = self.repo.as_ref().is_some_and(|r| r.path == path);
                     if let Some(repo) = Self::tab_mut(&mut self.repo, &mut self.others, &path) {
                         let paused = git::repo_state(&repo.git_dir) != RepoState::Clean;
                         if let Err(e) = &result
                             && let Some(branch) = git::rejected_branch(e)
                         {
                             repo.rejected = Some(branch);
+                        } else if let Err(e) = &result
+                            && let Some(branch) = git::unmerged_branch(e)
+                            && active
+                        {
+                            self.dialog = Some(Dialog::Confirm {
+                                text: trf(
+                                    "Branch {branch} is not fully merged. Force delete it? Commits not on any other branch will be lost.",
+                                    &[("branch", branch)],
+                                ),
+                                args: vec!["branch".into(), "-D".into(), branch.into()],
+                                input: None,
+                            });
                         } else if let Err(e) = result
                             && !paused
                         {

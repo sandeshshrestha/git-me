@@ -72,7 +72,8 @@ every month. GitMe is a single native binary written in Rust:
   works as usual
 - After a push, the link GitLab, GitHub, Gitea or Bitbucket prints for opening a merge or pull request
   appears in a banner; click it to open the page in your browser
-- Checkout, create, rename, delete, merge, rebase and reset to branches from a right-click menu
+- Checkout, create, rename, delete, merge, rebase and reset to branches from a right-click menu; deleting
+  a branch that isn't fully merged offers to force delete it
 - Clean up branches with the broom icon: it prunes remote branches deleted on the remote
   (`git remote prune`) and deletes local branches already merged into the main branch (`origin/HEAD`,
   or `main` or `master`). It lists those branches first, and you can untick any to keep them
