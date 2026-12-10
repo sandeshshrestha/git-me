@@ -545,7 +545,7 @@ impl GitMe {
                     git::run_with_progress(&path, &args, &report)
                 }
                 None if args[0] == "switch" => git::switch_keeping_changes(&path, &args),
-                None if args.iter().take(2).eq(["rebase", "--onto"]) => git::drop_commit(&path, &args),
+                None if args.iter().take(2).eq(["rebase", "-i"]) => git::drop_commits(&path, &args[2..]),
                 None => git::run(&path, &args),
             };
             Msg::Done(path, result)

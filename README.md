@@ -86,7 +86,7 @@ every month. GitMe is a single native binary written in Rust:
   last fetch
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
 - Push one tag or all of them, and delete tags locally or from the remote
-- Cherry-pick or revert several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
+- Cherry-pick, revert or drop several commits at once: Ctrl/Cmd-click or Shift-click them in the graph
 - Compare any two commits (select both, then right-click) or a branch with the current one (right-click
   the branch): see every file that differs and open each diff
 - Stash all changes or only the files you pick, optionally keeping staged changes in place; apply,
@@ -103,7 +103,8 @@ every month. GitMe is a single native binary written in Rust:
   commit, update, open, copy or delete it, or to edit `.gitmodules`
 - Interactive rebase: right-click a commit to reorder, squash, fix up, edit or drop the commits made
   after it, oldest first, with a warning when any of them are already pushed
-- Drop a single commit from the current branch: right-click it and choose **Drop commit…**
+- Drop a commit from the current branch: right-click it and choose **Drop commit…**. With several commits
+  selected, **Drop … commits…** removes them all in one rebase
 - Fetch, pull, push and clone show live transfer progress, and long rebases and cherry-picks show
   which commit they are on (for example "Rebasing commit 972 of 1500")
 - When a merge, rebase, cherry-pick or revert stops on a conflict, a banner shows where it stopped.
@@ -241,8 +242,8 @@ General, Appearance, Editor and terminal, Fetching, AI commit messages and Keybo
   unstage or discard just those lines.
 - The **columns** icon in the diff header switches between side-by-side and single-column diffs.
 - **Double-click** a branch in the sidebar or its label in the graph to check it out.
-- **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick or
-  revert them together.
+- **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick,
+  revert or drop them together.
 - **Right-click a commit** and choose **Interactive rebase from here…** to rework the commits after it.
 - **Right-click** branches, tags, stashes, commits and files, in the sidebar or the graph, for everything
   else, including file history and blame. In a file's history, click a commit to see its details and

@@ -1635,18 +1635,31 @@ pub fn rebase_plan(repo: &Path, base: &str) -> Result<RebasePlan, String> {
     })
 }
 
-pub fn drop_commit(repo: &Path, args: &[String]) -> Result<String, String> {
-    let hash = &args[3];
-    if run(repo, &["merge-base", "--is-ancestor", hash, "HEAD"]).is_err() {
-        return Err(tr("Pick a commit on the current branch.").into());
+pub fn drop_commits(repo: &Path, hashes: &[String]) -> Result<String, String> {
+    for hash in hashes {
+        if run(repo, &["merge-base", "--is-ancestor", hash, "HEAD"]).is_err() {
+            return Err(tr("Pick a commit on the current branch.").into());
+        }
     }
-    if !run(repo, &["rev-list", "--merges", &format!("{hash}..HEAD")])?
-        .trim()
-        .is_empty()
-    {
+    let mut oldest = vec!["merge-base", "--octopus"];
+    oldest.extend(hashes.iter().map(String::as_str));
+    let base = format!("{}^", run(repo, &oldest)?.trim());
+    let range = format!("{base}..HEAD");
+    if !run(repo, &["rev-list", "--merges", &range])?.trim().is_empty() {
         return Err(tr("There are merge commits after this one, so it can't be rebased here.").into());
     }
-    run(repo, args)
+    let todo: String = run(repo, &["rev-list", "--reverse", &range])?
+        .lines()
+        .map(|hash| {
+            let step = if hashes.iter().any(|h| h == hash) {
+                Step::Drop
+            } else {
+                Step::Pick
+            };
+            format!("{} {hash}\n", step.word())
+        })
+        .collect();
+    run_with_input(repo, &["rebase", "-i", &base], &todo)
 }
 
 pub fn merged_branches(repo: &Path) -> Result<(String, Vec<String>), String> {
@@ -2113,26 +2126,37 @@ mod tests {
     }
 
     #[test]
-    fn drops_a_commit_from_the_current_branch() {
+    fn drops_commits_from_the_current_branch() {
         let dir = repo("drop", "a\n");
         for name in ["one", "two", "three"] {
             std::fs::write(dir.join(name), name).unwrap();
             run(&dir, &["add", name]).unwrap();
             run(&dir, &["commit", "-qm", name]).unwrap();
         }
-        let drop = |rev: &str| {
-            let hash = run(&dir, &["rev-parse", rev]).unwrap().trim().to_string();
-            drop_commit(&dir, &["rebase".into(), "--onto".into(), format!("{hash}^"), hash])
+        let drop = |revs: &[&str]| {
+            let hashes: Vec<String> = revs
+                .iter()
+                .map(|rev| run(&dir, &["rev-parse", rev]).unwrap().trim().to_string())
+                .collect();
+            drop_commits(&dir, &hashes)
         };
-        drop("HEAD~1").unwrap();
+        drop(&["HEAD~1"]).unwrap();
         assert_eq!(run(&dir, &["log", "--format=%s"]).unwrap(), "three\none\ninit\n");
         assert!(!dir.join("two").exists());
-        drop("HEAD").unwrap();
+        drop(&["HEAD"]).unwrap();
         assert_eq!(run(&dir, &["log", "--format=%s"]).unwrap(), "one\ninit\n");
+
+        for name in ["four", "five", "six"] {
+            std::fs::write(dir.join(name), name).unwrap();
+            run(&dir, &["add", name]).unwrap();
+            run(&dir, &["commit", "-qm", name]).unwrap();
+        }
+        drop(&["HEAD", "HEAD~2"]).unwrap();
+        assert_eq!(run(&dir, &["log", "--format=%s"]).unwrap(), "five\none\ninit\n");
 
         run(&dir, &["branch", "tip"]).unwrap();
         run(&dir, &["reset", "-q", "--hard", "HEAD~1"]).unwrap();
-        assert!(drop("tip").is_err());
+        assert!(drop(&["tip"]).is_err());
     }
 
     #[test]

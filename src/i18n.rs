@@ -487,6 +487,16 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Drop commit {commit} fra {head}? Dens ændringer fjernes, og de efterfølgende commits omskrives, så en pushet gren derefter kræver et force push.",
         "Släpp commit {commit} från {head}? Dess ändringar tas bort och efterföljande commits skrivs om, så en pushad gren behöver sedan en force push.",
     ),
+    (
+        "Drop {count} commits…",
+        "Drop {count} commits…",
+        "Släpp {count} commits…",
+    ),
+    (
+        "Drop {count} commits from {head}? Their changes are removed and the commits after them are rewritten, so a pushed branch then needs a force push.",
+        "Drop {count} commits fra {head}? Deres ændringer fjernes, og de efterfølgende commits omskrives, så en pushet gren derefter kræver et force push.",
+        "Släpp {count} commits från {head}? Deras ändringar tas bort och efterföljande commits skrivs om, så en pushad gren behöver sedan en force push.",
+    ),
     ("Edit .gitmodules", "Redigér .gitmodules", "Redigera .gitmodules"),
     (
         "Edit remote {remote}",

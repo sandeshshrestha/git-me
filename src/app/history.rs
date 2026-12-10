@@ -866,6 +866,22 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         let hashes: Vec<&str> = hashes.iter().map(String::as_str).collect();
         acts.push(git_action(&[&["revert", "--no-edit"], mainline, &hashes].concat()));
     }
+    if let Some(head) = &repo.snap.branch
+        && picked.iter().all(|c| c.parents.len() == 1)
+        && ui
+            .button(trf("Drop {count} commits…", &[("count", &n.to_string())]))
+            .clicked()
+    {
+        let hashes: Vec<String> = picked.iter().map(|c| c.hash.to_string()).collect();
+        let hashes: Vec<&str> = hashes.iter().map(String::as_str).collect();
+        acts.push(confirm(
+            trf(
+                "Drop {count} commits from {head}? Their changes are removed and the commits after them are rewritten, so a pushed branch then needs a force push.",
+                &[("count", &n.to_string()), ("head", head)],
+            ),
+            &[&["rebase", "-i"], &hashes[..]].concat(),
+        ));
+    }
     ui.separator();
     if ui.button(tr("Clear selection")).clicked() {
         acts.push(Action::SetMarks(Default::default()));
@@ -922,7 +938,7 @@ fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<A
                 "Drop commit {commit} from {head}? Its changes are removed and the commits after it are rewritten, so a pushed branch then needs a force push.",
                 &[("commit", short(hash)), ("head", head)],
             ),
-            &["rebase", "--onto", &format!("{hash}^"), hash],
+            &["rebase", "-i", hash],
         ));
     }
     ui.separator();
