@@ -211,7 +211,7 @@ mod tests {
                 .write_to(&mut bytes, format)
                 .unwrap();
             let decoded = decode(bytes.get_ref()).unwrap_or_else(|| panic!("{format:?} was not decoded"));
-            assert_eq!(decoded.size, [4, 4]);
+            assert_eq!(decoded.resolution(), [4, 4]);
         }
     }
 

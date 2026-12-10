@@ -432,7 +432,7 @@ fn image_pair(ui: &mut egui::Ui, images: &[Option<egui::TextureHandle>; 2]) {
                         ui.weak(tr("Not in this version"));
                         return;
                     };
-                    let size = texture.size_vec2();
+                    let size = texture.resolution_vec2();
                     let scale = ((ui.available_width() - 20.0) / size.x).min(1.0);
                     let (rect, _) = ui.allocate_exact_size(size * scale, egui::Sense::hover());
                     ui.painter().rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
