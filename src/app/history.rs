@@ -858,6 +858,20 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
         acts.push(git_action(&[&["cherry-pick"], mainline, &hashes].concat()));
     }
     if ui
+        .button(trf(
+            "Cherry-pick {count} commits without committing",
+            &[("count", &n.to_string())],
+        ))
+        .on_hover_text(tr("Applies the changes and leaves them staged"))
+        .clicked()
+    {
+        let hashes: Vec<String> = picked.iter().rev().map(|c| c.hash.to_string()).collect();
+        let hashes: Vec<&str> = hashes.iter().map(String::as_str).collect();
+        acts.push(git_action(
+            &[&["cherry-pick", "--no-commit"], mainline, &hashes].concat(),
+        ));
+    }
+    if ui
         .button(trf("Revert {count} commits", &[("count", &n.to_string())]))
         .on_hover_text(tr("Reverted newest first"))
         .clicked()
@@ -939,6 +953,15 @@ fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<A
     let mainline: &[&str] = if commit.parents.len() > 1 { &["-m", "1"] } else { &[] };
     if ui.button(tr("Cherry-pick")).clicked() {
         acts.push(git_action(&[&["cherry-pick"], mainline, &[hash]].concat()));
+    }
+    if ui
+        .button(tr("Cherry-pick without committing"))
+        .on_hover_text(tr("Applies the changes and leaves them staged"))
+        .clicked()
+    {
+        acts.push(git_action(
+            &[&["cherry-pick", "--no-commit"], mainline, &[hash]].concat(),
+        ));
     }
     if ui.button(tr("Revert")).clicked() {
         acts.push(git_action(&[&["revert", "--no-edit"], mainline, &[hash]].concat()));

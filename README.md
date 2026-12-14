@@ -85,6 +85,8 @@ every month. GitMe is a single native binary written in Rust:
   uses `--force-with-lease --recurse-submodules=on-demand`, so git refuses if the remote changed since your
   last fetch
 - Cherry-pick, revert, reset (soft, mixed, hard), tag and branch from any commit
+- Apply the changes of one or several commits without committing them: **Cherry-pick without committing**
+  leaves them staged, ready to edit or commit as one
 - Push one tag or all of them, and delete tags locally or from the remote
 - Cherry-pick, revert, squash, move or drop several commits at once: Ctrl/Cmd-click or Shift-click them in
   the graph

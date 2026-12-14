@@ -176,6 +176,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ("Amend", "Ret", "Ändra"),
     ("Amend commit", "Ret commit", "Ändra commit"),
     ("Applied oldest first", "Anvendes ældste først", "Tillämpas äldst först"),
+    (
+        "Applies the changes and leaves them staged",
+        "Anvender ændringerne og lader dem stå som tilføjet",
+        "Tillämpar ändringarna och lämnar dem tillagda",
+    ),
     ("Apply", "Anvend", "Tillämpa"),
     (
         "Applying commits, {left} left",
@@ -261,9 +266,19 @@ const TEXTS: &[(&str, &str, &str)] = &[
     ),
     ("Cherry-pick", "Cherry-pick", "Cherry-pick"),
     (
+        "Cherry-pick without committing",
+        "Cherry-pick uden at committe",
+        "Cherry-picka utan att committa",
+    ),
+    (
         "Cherry-pick {count} commits",
         "Cherry-pick {count} commits",
         "Cherry-picka {count} commits",
+    ),
+    (
+        "Cherry-pick {count} commits without committing",
+        "Cherry-pick {count} commits uden at committe",
+        "Cherry-picka {count} commits utan att committa",
     ),
     ("Choose", "Vælg", "Välj"),
     ("Clean up", "Ryd op", "Rensa"),
