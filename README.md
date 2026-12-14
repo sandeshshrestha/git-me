@@ -250,7 +250,8 @@ General, Appearance, Editor and terminal, Fetching, AI commit messages and Keybo
 - The **columns** icon in the diff header switches between side-by-side and single-column diffs.
 - **Double-click** a branch in the sidebar or its label in the graph to check it out.
 - **Ctrl/Cmd-click** or **Shift-click** commits to select several, then right-click to cherry-pick,
-  revert, squash, move or drop them together.
+  revert, squash, move or drop them together. Shift-click takes the commits on the line between the two
+  and leaves out other branches' commits that only sit between them in the list.
 - **Right-click a commit** and choose **Interactive rebase from here…** to rework the commits after it.
 - **Right-click** branches, tags, stashes, commits and files, in the sidebar or the graph, for everything
   else, including file history and blame. In a file's history, click a commit to see its details and

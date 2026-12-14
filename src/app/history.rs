@@ -818,7 +818,24 @@ fn marks_after_click(repo: &Repo, index: usize, range: bool) -> std::collections
     match current {
         Some(from) if range => {
             let (a, b) = (from.min(index), from.max(index));
-            marks.extend(commits[a..=b].iter().map(|c| c.hash));
+            let span = &commits[a..=b];
+            let mut below = std::collections::BTreeSet::from([span[0].hash]);
+            for c in span {
+                if below.contains(&c.hash) {
+                    below.extend(c.parents.iter().copied());
+                }
+            }
+            let mut path = std::collections::BTreeSet::from([commits[b].hash]);
+            for c in span.iter().rev() {
+                if below.contains(&c.hash) && c.parents.iter().any(|p| path.contains(p)) {
+                    path.insert(c.hash);
+                }
+            }
+            if path.contains(&span[0].hash) {
+                marks.extend(path);
+            } else {
+                marks.extend(span.iter().map(|c| c.hash));
+            }
         }
         _ => {
             if !marks.remove(&hash) {
