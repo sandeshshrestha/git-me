@@ -446,6 +446,7 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Slet {stash}? Ændringerne går tabt.",
         "Ta bort {stash}? Ändringarna går förlorade.",
     ),
+    ("Delete {branch}…", "Slet {branch}…", "Ta bort {branch}…"),
     ("Delete…", "Slet…", "Ta bort…"),
     ("Description", "Beskrivelse", "Beskrivning"),
     ("Discard 1 line", "Kassér 1 linje", "Kasta 1 rad"),
@@ -581,7 +582,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "Tving sletning af grenen {branch}? Commits, der ikke er på en anden gren, går tabt.",
         "Tvinga borttagning av grenen {branch}? Commits som inte finns på någon annan gren går förlorade.",
     ),
-    ("Force delete…", "Tving sletning…", "Tvinga borttagning…"),
+    (
+        "Force delete {branch}…",
+        "Tving sletning af {branch}…",
+        "Tvinga borttagning av {branch}…",
+    ),
     (
         "Branch {branch} is not fully merged. Force delete it? Commits not on any other branch will be lost.",
         "Grenen {branch} er ikke flettet helt. Tving sletning af den? Commits, der ikke er på en anden gren, går tabt.",

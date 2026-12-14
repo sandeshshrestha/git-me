@@ -713,13 +713,13 @@ fn local_menu(ui: &mut egui::Ui, snap: &Snapshot, r: &Ref, current: bool, acts: 
     }
     if !current {
         ui.separator();
-        if ui.button(tr("Delete…")).clicked() {
+        if ui.button(trf("Delete {branch}…", &[("branch", name)])).clicked() {
             acts.push(confirm(
                 trf("Delete branch {branch}?", &[("branch", name)]),
                 &["branch", "-d", name],
             ));
         }
-        if ui.button(tr("Force delete…")).clicked() {
+        if ui.button(trf("Force delete {branch}…", &[("branch", name)])).clicked() {
             acts.push(confirm(
                 trf(
                     "Force delete branch {branch}? Commits not on any other branch will be lost.",
