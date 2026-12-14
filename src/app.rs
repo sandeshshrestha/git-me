@@ -121,6 +121,7 @@ struct Repo {
     message: String,
     amend: bool,
     committing: bool,
+    rewriting: bool,
     picked: BTreeSet<usize>,
     anchor: Option<usize>,
     reload_diff: bool,
@@ -445,6 +446,7 @@ impl GitMe {
             message: String::new(),
             amend: false,
             committing: false,
+            rewriting: false,
             picked: BTreeSet::new(),
             anchor: None,
             reload_diff: false,
@@ -524,6 +526,7 @@ impl GitMe {
         repo.busy = Some(Busy::new(
             label.lines().next().unwrap_or_default().chars().take(80).collect(),
         ));
+        repo.rewriting = input.is_none() && args.iter().take(2).eq(["rebase", "-i"]);
         let path = repo.path.clone();
         let report = worker.reporter(Some(path.clone()));
         worker.spawn(move || {
@@ -545,7 +548,7 @@ impl GitMe {
                     git::run_with_progress(&path, &args, &report)
                 }
                 None if args[0] == "switch" => git::switch_keeping_changes(&path, &args),
-                None if args.iter().take(2).eq(["rebase", "-i"]) => git::drop_commits(&path, &args[2..]),
+                None if args.iter().take(2).eq(["rebase", "-i"]) => git::rewrite_commits(&path, &args[2], &args[3..]),
                 None => git::run(&path, &args),
             };
             Msg::Done(path, result)

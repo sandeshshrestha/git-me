@@ -1635,7 +1635,7 @@ pub fn rebase_plan(repo: &Path, base: &str) -> Result<RebasePlan, String> {
     })
 }
 
-pub fn drop_commits(repo: &Path, hashes: &[String]) -> Result<String, String> {
+pub fn rewrite_commits(repo: &Path, how: &str, hashes: &[String]) -> Result<String, String> {
     for hash in hashes {
         if run(repo, &["merge-base", "--is-ancestor", hash, "HEAD"]).is_err() {
             return Err(tr("Pick a commit on the current branch.").into());
@@ -1643,23 +1643,61 @@ pub fn drop_commits(repo: &Path, hashes: &[String]) -> Result<String, String> {
     }
     let mut oldest = vec!["merge-base", "--octopus"];
     oldest.extend(hashes.iter().map(String::as_str));
-    let base = format!("{}^", run(repo, &oldest)?.trim());
-    let range = format!("{base}..HEAD");
+    let oldest = run(repo, &oldest)?;
+    let oldest = oldest.trim();
+    let below = format!("{oldest}{}", if how == "down" { "~2" } else { "^" });
+    let (base, range) = if run(repo, &["rev-parse", "-q", "--verify", &below]).is_ok() {
+        (below.as_str(), format!("{below}..HEAD"))
+    } else {
+        ("--root", "HEAD".to_string())
+    };
     if !run(repo, &["rev-list", "--merges", &range])?.trim().is_empty() {
         return Err(tr("There are merge commits after this one, so it can't be rebased here.").into());
     }
-    let todo: String = run(repo, &["rev-list", "--reverse", &range])?
-        .lines()
-        .map(|hash| {
-            let step = if hashes.iter().any(|h| h == hash) {
-                Step::Drop
-            } else {
-                Step::Pick
-            };
-            format!("{} {hash}\n", step.word())
-        })
-        .collect();
-    run_with_input(repo, &["rebase", "-i", &base], &todo)
+    let listed = run(repo, &["rev-list", "--reverse", &range])?;
+    let mut order: Vec<&str> = listed.lines().collect();
+    let picked = |hash: &str| hashes.iter().any(|h| h == hash);
+    match how {
+        "up" => {
+            for i in (1..order.len()).rev() {
+                if picked(order[i - 1]) && !picked(order[i]) {
+                    order.swap(i - 1, i);
+                }
+            }
+        }
+        "down" => {
+            for i in 1..order.len() {
+                if picked(order[i]) && !picked(order[i - 1]) {
+                    order.swap(i - 1, i);
+                }
+            }
+        }
+        "squash" => order.sort_by_key(|hash| !picked(hash)),
+        _ => {}
+    }
+    let mut todo = String::new();
+    let mut kept = Vec::new();
+    for hash in &order {
+        let step = match how {
+            "drop" if picked(hash) => Step::Drop,
+            "squash" if picked(hash) && *hash != oldest => Step::Squash,
+            _ => Step::Pick,
+        };
+        if step == Step::Pick {
+            kept.push(picked(hash));
+        }
+        todo += &format!("{} {hash}\n", step.word());
+    }
+    run_with_input(repo, &["rebase", "-i", base], &todo)?;
+    let mut moved = vec!["rev-parse".to_string()];
+    moved.extend(
+        kept.iter()
+            .rev()
+            .enumerate()
+            .filter(|(_, picked)| **picked)
+            .map(|(i, _)| format!("HEAD~{i}")),
+    );
+    run(repo, &moved)
 }
 
 pub fn merged_branches(repo: &Path) -> Result<(String, Vec<String>), String> {
@@ -2138,7 +2176,7 @@ mod tests {
                 .iter()
                 .map(|rev| run(&dir, &["rev-parse", rev]).unwrap().trim().to_string())
                 .collect();
-            drop_commits(&dir, &hashes)
+            rewrite_commits(&dir, "drop", &hashes)
         };
         drop(&["HEAD~1"]).unwrap();
         assert_eq!(run(&dir, &["log", "--format=%s"]).unwrap(), "three\none\ninit\n");
@@ -2157,6 +2195,42 @@ mod tests {
         run(&dir, &["branch", "tip"]).unwrap();
         run(&dir, &["reset", "-q", "--hard", "HEAD~1"]).unwrap();
         assert!(drop(&["tip"]).is_err());
+    }
+
+    #[test]
+    fn squashes_and_moves_commits_on_the_current_branch() {
+        let dir = repo("rewrite", "a\n");
+        for name in ["one", "two", "three", "four"] {
+            std::fs::write(dir.join(name), name).unwrap();
+            run(&dir, &["add", name]).unwrap();
+            run(&dir, &["commit", "-qm", name]).unwrap();
+        }
+        let rewrite = |how: &str, revs: &[&str]| {
+            let hashes: Vec<String> = revs
+                .iter()
+                .map(|rev| run(&dir, &["rev-parse", rev]).unwrap().trim().to_string())
+                .collect();
+            rewrite_commits(&dir, how, &hashes).unwrap()
+        };
+        let subjects = || run(&dir, &["log", "--format=%s"]).unwrap();
+        let rev = |rev: &str| run(&dir, &["rev-parse", rev]).unwrap();
+
+        assert_eq!(rewrite("up", &["HEAD~2"]), rev("HEAD~1"));
+        assert_eq!(subjects(), "four\ntwo\nthree\none\ninit\n");
+        assert_eq!(rewrite("down", &["HEAD", "HEAD~1"]), rev("HEAD~1") + &rev("HEAD~2"));
+        assert_eq!(subjects(), "three\nfour\ntwo\none\ninit\n");
+        rewrite("up", &["HEAD"]);
+        assert_eq!(subjects(), "three\nfour\ntwo\none\ninit\n");
+        rewrite("down", &["HEAD~3"]);
+        assert_eq!(subjects(), "three\nfour\ntwo\ninit\none\n");
+
+        assert_eq!(rewrite("squash", &["HEAD", "HEAD~2"]), rev("HEAD~1"));
+        assert_eq!(subjects(), "four\ntwo\ninit\none\n");
+        assert_eq!(
+            run(&dir, &["log", "-1", "--format=%B", "HEAD~1"]).unwrap().trim(),
+            "two\n\nthree"
+        );
+        assert!(dir.join("three").exists());
     }
 
     #[test]

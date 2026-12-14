@@ -868,23 +868,51 @@ fn marked_menu(ui: &mut egui::Ui, repo: &Repo, acts: &mut Vec<Action>) {
     }
     if let Some(head) = &repo.snap.branch
         && picked.iter().all(|c| c.parents.len() == 1)
-        && ui
-            .button(trf("Drop {count} commits…", &[("count", &n.to_string())]))
-            .clicked()
     {
         let hashes: Vec<String> = picked.iter().map(|c| c.hash.to_string()).collect();
         let hashes: Vec<&str> = hashes.iter().map(String::as_str).collect();
-        acts.push(confirm(
-            trf(
-                "Drop {count} commits from {head}? Their changes are removed and the commits after them are rewritten, so a pushed branch then needs a force push.",
-                &[("count", &n.to_string()), ("head", head)],
-            ),
-            &[&["rebase", "-i"], &hashes[..]].concat(),
-        ));
+        if ui
+            .button(trf("Squash {count} commits", &[("count", &n.to_string())]))
+            .on_hover_text(tr("Combined into the oldest one, keeping every message"))
+            .clicked()
+        {
+            acts.push(git_action(&[&["rebase", "-i", "squash"], &hashes[..]].concat()));
+        }
+        move_buttons(ui, repo, &hashes, acts);
+        if ui
+            .button(trf("Drop {count} commits…", &[("count", &n.to_string())]))
+            .clicked()
+        {
+            acts.push(confirm(
+                trf(
+                    "Drop {count} commits from {head}? Their changes are removed and the commits after them are rewritten, so a pushed branch then needs a force push.",
+                    &[("count", &n.to_string()), ("head", head)],
+                ),
+                &[&["rebase", "-i", "drop"], &hashes[..]].concat(),
+            ));
+        }
     }
     ui.separator();
     if ui.button(tr("Clear selection")).clicked() {
         acts.push(Action::SetMarks(Default::default()));
+    }
+}
+
+fn move_buttons(ui: &mut egui::Ui, repo: &Repo, hashes: &[&str], acts: &mut Vec<Action>) {
+    if repo.snap.head.as_deref() != Some(hashes[0])
+        && ui
+            .button(tr("Move up"))
+            .on_hover_text(tr("Swaps places with the commit above"))
+            .clicked()
+    {
+        acts.push(git_action(&[&["rebase", "-i", "up"], hashes].concat()));
+    }
+    if ui
+        .button(tr("Move down"))
+        .on_hover_text(tr("Swaps places with the commit below"))
+        .clicked()
+    {
+        acts.push(git_action(&[&["rebase", "-i", "down"], hashes].concat()));
     }
 }
 
@@ -932,14 +960,17 @@ fn commit_menu(ui: &mut egui::Ui, repo: &Repo, commit: &Commit, acts: &mut Vec<A
     {
         acts.push(Action::PlanRebase(hash.to_string()));
     }
-    if repo.snap.branch.is_some() && commit.parents.len() == 1 && ui.button(tr("Drop commit…")).clicked() {
-        acts.push(confirm(
-            trf(
-                "Drop commit {commit} from {head}? Its changes are removed and the commits after it are rewritten, so a pushed branch then needs a force push.",
-                &[("commit", short(hash)), ("head", head)],
-            ),
-            &["rebase", "-i", hash],
-        ));
+    if repo.snap.branch.is_some() && commit.parents.len() == 1 {
+        move_buttons(ui, repo, &[hash], acts);
+        if ui.button(tr("Drop commit…")).clicked() {
+            acts.push(confirm(
+                trf(
+                    "Drop commit {commit} from {head}? Its changes are removed and the commits after it are rewritten, so a pushed branch then needs a force push.",
+                    &[("commit", short(hash)), ("head", head)],
+                ),
+                &["rebase", "-i", "drop", hash],
+            ));
+        }
     }
     ui.separator();
     if ui.button(tr("Copy commit hash")).clicked() {

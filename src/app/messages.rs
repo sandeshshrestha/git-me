@@ -131,6 +131,11 @@ impl GitMe {
                             repo.message.clear();
                             repo.amend = false;
                         }
+                        if std::mem::take(&mut repo.rewriting)
+                            && let Ok(hashes) = &result
+                        {
+                            repo.marked = hashes.lines().filter_map(git::Oid::parse).collect();
+                        }
                         repo.reload_diff =
                             matches!(repo.diff, Some((DiffTarget::Staged(_) | DiffTarget::Unstaged(_), _)));
                         if let Ok(output) = &result
